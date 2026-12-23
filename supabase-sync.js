@@ -1129,16 +1129,14 @@ getAllBadges = function () {
 
 renderAll();
 // =========================================================================
-// FITUR JALUR 2: BANNER INSTALL OTOMATIS (POP-UP ALA PLAY STORE DI HP)
+// FITUR JALUR 2: BANNER INSTALL PASTI MUNCUL (HYBRID PWA PROMPT)
 // =========================================================================
 let deferredInstallPrompt = null;
 
-// Tangkap sinyal instalasi bawaan browser Android
+// Tangkap sinyal jika Chrome sudah menyediakannya
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  // Munculkan banner setelah 1.5 detik agar halaman selesai dimuat
-  setTimeout(showPwaInstallBanner, 1500);
 });
 
 function isAppAlreadyInstalled() {
@@ -1147,26 +1145,26 @@ function isAppAlreadyInstalled() {
 }
 
 function showPwaInstallBanner() {
-  // Jangan muncul jika sudah terinstall atau sudah ditutup sementara
+  // Jika aplikasi sudah di-install dan dibuka dari layar utama, jangan tampilkan lagi
   if (isAppAlreadyInstalled()) return;
   if (sessionStorage.getItem('pwa_banner_dismissed')) return;
   if (document.getElementById('pwaInstallBanner')) return;
 
   const banner = document.createElement('div');
   banner.id = 'pwaInstallBanner';
-  banner.className = 'fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 bg-white border border-[#DDE2E7] shadow-2xl rounded-2xl p-4 z-50 flex flex-col gap-3 transition-all';
+  banner.className = 'fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 bg-white border border-[#DDE2E7] shadow-2xl rounded-2xl p-4 z-50 flex flex-col gap-3';
   banner.innerHTML = `
     <div class="flex items-center gap-3">
       <img src="icon-192.png" alt="LUMAINT" class="w-12 h-12 rounded-xl object-contain shadow-sm bg-slate-50 border border-slate-100 shrink-0" />
       <div class="flex-1 min-w-0">
-        <h4 class="font-bold text-xs text-[#22262A] leading-tight">Install Aplikasi LUMAINT</h4>
-        <p class="text-[11px] text-[#6A6D70] mt-0.5 leading-snug">Pasang di layar HP untuk akses lebih cepat & layar penuh.</p>
+        <h4 class="font-bold text-xs text-[#22262A] leading-tight">Pasang Aplikasi LUMAINT</h4>
+        <p class="text-[11px] text-[#6A6D70] mt-0.5 leading-snug">Jadikan aplikasi di layar HP agar layar penuh & notifikasi aktif.</p>
       </div>
       <button onclick="dismissPwaBanner()" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-1.5 py-0.5">✕</button>
     </div>
     <div class="flex items-center gap-2">
       <button onclick="triggerPwaInstall()" class="flex-1 py-2.5 rounded-xl bg-[#0A6ED1] hover:bg-[#085CAF] text-white text-xs font-bold shadow text-center active:scale-95 transition">
-        Install Aplikasi Sekarang
+        📲 Install Sekarang
       </button>
       <button onclick="dismissPwaBanner()" class="py-2.5 px-3 rounded-xl bg-[#F3F5F7] text-slate-600 text-xs font-semibold hover:bg-slate-200">
         Nanti
@@ -1178,18 +1176,57 @@ function showPwaInstallBanner() {
 
 async function triggerPwaInstall() {
   if (deferredInstallPrompt) {
+    // Jalur A: Panggil pop-up install resmi Google
     deferredInstallPrompt.prompt();
     const { outcome } = await deferredInstallPrompt.userChoice;
     deferredInstallPrompt = null;
     dismissPwaBanner();
   } else {
-    // Panduan jika dibuka dari iPhone (Safari)
+    // Jalur B: Jika Chrome belum melepas sinyal otomatis, tampilkan panduan 2 langkah yang sangat mudah
     const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-    if (isIos) {
-      alert('Untuk meng-install di iPhone:\n1. Ketuk ikon Share (panah ke atas di bawah layar Safari)\n2. Pilih "Add to Home Screen"');
-    } else {
-      alert('Untuk meng-install di HP Android:\nKetuk menu titik tiga (⋮) di pojok kanan atas Chrome, lalu pilih "Install app".');
-    }
+    showInstallGuideModal(isIos);
+  }
+}
+
+function showInstallGuideModal(isIos) {
+  let modal = document.getElementById('pwaGuideModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'pwaGuideModal';
+    modal.className = 'fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-3';
+    modal.innerHTML = `
+      <div class="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-2xl">
+        <div class="flex justify-between items-center border-b pb-2">
+          <h3 class="font-bold text-xs text-[#354A5F]">Cara Pasang di Layar HP</h3>
+          <button onclick="document.getElementById('pwaGuideModal').remove()" class="font-bold text-slate-400 text-sm px-2">✕</button>
+        </div>
+        <div class="text-xs space-y-2.5 text-[#22262A]">
+          ${isIos ? `
+            <div class="flex gap-2.5 items-start">
+              <span class="w-5 h-5 rounded-full bg-[#EBF4FD] text-[#0A6ED1] font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
+              <span>Ketuk ikon <strong>Share</strong> (kotak panah ke atas di bagian bawah Safari).</span>
+            </div>
+            <div class="flex gap-2.5 items-start">
+              <span class="w-5 h-5 rounded-full bg-[#EBF4FD] text-[#0A6ED1] font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
+              <span>Pilih menu <strong>"Add to Home Screen"</strong> (Tambahkan ke Layar Utama).</span>
+            </div>
+          ` : `
+            <div class="flex gap-2.5 items-start">
+              <span class="w-5 h-5 rounded-full bg-[#EBF4FD] text-[#0A6ED1] font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
+              <span>Ketuk tombol <strong>titik tiga (⋮)</strong> di pojok kanan atas Chrome.</span>
+            </div>
+            <div class="flex gap-2.5 items-start">
+              <span class="w-5 h-5 rounded-full bg-[#EBF4FD] text-[#0A6ED1] font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
+              <span>Pilih menu <strong>"Install aplikasi"</strong> atau <strong>"Tambahkan ke Layar utama"</strong>.</span>
+            </div>
+          `}
+        </div>
+        <button onclick="document.getElementById('pwaGuideModal').remove()" class="w-full py-2.5 rounded-xl bg-[#0A6ED1] text-white text-xs font-bold">
+          Saya Mengerti
+        </button>
+      </div>
+    `;
+    document.body.appendChild(modal);
   }
 }
 
@@ -1199,10 +1236,14 @@ function dismissPwaBanner() {
   sessionStorage.setItem('pwa_banner_dismissed', '1');
 }
 
-// Sembunyikan banner otomatis setelah berhasil di-install
 window.addEventListener('appinstalled', () => {
   dismissPwaBanner();
   if (typeof showToast === 'function') {
-    showToast('Aplikasi LUMAINT berhasil dipasang di HP Anda!', 'success');
+    showToast('Aplikasi LUMAINT berhasil dipasang!', 'success');
   }
+});
+
+// PASTI MUNCULKAN BANNER setelah halaman terbuka 1 detik
+window.addEventListener('load', () => {
+  setTimeout(showPwaInstallBanner, 1000);
 });
