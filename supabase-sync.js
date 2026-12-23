@@ -1002,3 +1002,222 @@ renderAll();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+// =========================================================================
+// PATCH: VERIFIKASI SELESAI OPERATOR UNTUK ABNORMALITY (SEPERTI EWO)
+// MO Lapor Selesai -> WAITING_CONFIRMATION -> OP Verifikasi -> CLOSED
+// =========================================================================
+const _origAbnBadgeVerif = abnStatusBadge;
+abnStatusBadge = function (st) {
+  if (st === 'WAITING_CONFIRMATION') {
+    return `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border text-[#E9730C] bg-[#FEF3E8] border-[#FAD4B4] whitespace-nowrap">Verifikasi OP</span>`;
+  }
+  return _origAbnBadgeVerif(st);
+};
+
+// Override Lapor Selesai MO Abnormality -> masuk Verifikasi OP dulu!
+confirmAbnComplete = function (e, id) {
+  e.preventDefault();
+  if (!abnTempModalAfter) return showToast('Foto After wajib!', 'error');
+  const t = state.abnTickets.find(x => x.id === id);
+  if (!t) return;
+  t.repairAction = document.getElementById('mAct').value.trim();
+  t.sparepartUsed = document.getElementById('mPart').value.trim();
+  t.fotoAfter = abnTempModalAfter;
+  t.finishedAt = new Date().toISOString();
+  t.status = 'WAITING_CONFIRMATION';
+  t.rejectReason = '';
+  safeSet(KEYS.ABN_TICKETS, state.abnTickets);
+  pushToCloud('upsert_abn', t);
+  pushNotif(`[VERIF ABN] ${t.id} (${t.bagianMesin}) selesai oleh ${t.executorName}. Mohon verifikasi.`, { targetUser: t.reporterName, targetGroup: t.grup });
+  closeActionModal();
+  renderAll();
+  showToast('Terkirim ke Verifikasi Operator!');
+};
+
+window.abnVerifyClose = function (id) {
+  const t = state.abnTickets.find(x => x.id === id);
+  if (!t) return;
+  t.status = 'CLOSED';
+  t.closedAt = new Date().toISOString();
+  t.verifiedAt = t.closedAt;
+  safeSet(KEYS.ABN_TICKETS, state.abnTickets);
+  pushToCloud('upsert_abn', t);
+  pushNotif(`[CLOSED ABN] ${t.id} (${t.bagianMesin}) diverifikasi selesai oleh ${t.reporterName}.`, { targetUser: t.executorName, targetGroup: t.grup });
+  renderAll();
+  showToast(`Tiket ${t.id} diverifikasi & CLOSED!`);
+};
+
+window.openAbnRejectVerifyModal = function (id) {
+  const t = state.abnTickets.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById('actionModalContent').innerHTML = `
+    <div class="px-4 py-3 bg-[#BB0000] text-white flex justify-between items-center text-xs font-bold">
+      <span>Tolak Hasil Perbaikan — ${t.id}</span>
+      <button onclick="closeActionModal()" class="px-2">✕</button>
+    </div>
+    <form onsubmit="confirmAbnRejectVerify(event, '${t.id}')" class="p-4 space-y-3 text-xs">
+      <p class="text-[#6A6D70]">Tiket dikembalikan ke MO <strong>${escapeHtml(t.executorName || '-')}</strong> untuk diperbaiki ulang.</p>
+      <textarea id="abnRejWhy" required rows="2" placeholder="Alasan belum sesuai *" class="sap-input p-2.5"></textarea>
+      <button type="submit" class="w-full py-2.5 bg-[#BB0000] text-white rounded-lg font-bold">Kembalikan ke MO</button>
+    </form>
+  `;
+  document.getElementById('actionModal').classList.remove('hidden');
+};
+
+window.confirmAbnRejectVerify = function (e, id) {
+  e.preventDefault();
+  const t = state.abnTickets.find(x => x.id === id);
+  if (!t) return;
+  t.rejectReason = document.getElementById('abnRejWhy').value.trim();
+  t.status = t.isProject ? 'IN_PROGRESS_PROJECT' : 'IN_PROGRESS_MO';
+  t.finishedAt = '';
+  safeSet(KEYS.ABN_TICKETS, state.abnTickets);
+  pushToCloud('upsert_abn', t);
+  pushNotif(`[TOLAK OP ABN] ${t.id}: ${t.rejectReason}`, { targetUser: t.executorName, targetGroup: t.executorGrup || t.grup });
+  closeActionModal();
+  renderAll();
+  showToast('Dikembalikan ke MO untuk dicek ulang.', 'info');
+};
+
+// Tampilkan kotak "Menunggu Verifikasi Operator" paling atas di Abnormality -> Status Tiket
+const _origViewAbnStatus = viewAbnStatusTracker;
+viewAbnStatusTracker = function () {
+  const u = state.currentUser;
+  const needVerify = state.abnTickets.filter(t => t.status === 'WAITING_CONFIRMATION');
+  const topHtml = needVerify.length ? `
+    <div class="mb-4 space-y-2.5">
+      <div class="text-xs font-bold text-[#E9730C] uppercase">✔ Menunggu Verifikasi Selesai Operator (${needVerify.length})</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${needVerify.map(t => {
+          const canVerif = u && (u.idUser === t.reporterName || isAdminNS(u));
+          const btns = canVerif
+            ? `<button onclick="openAbnRejectVerifyModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] text-xs font-bold">Belum Sesuai</button>
+               <button onclick="abnVerifyClose('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">Verifikasi Selesai (Close)</button>`
+            : `<span class="text-[11px] text-[#6A6D70]">Menunggu verifikasi ${escapeHtml(t.reporterName)}</span>`;
+          const extra = `
+            <div class="text-[11px] bg-[#EAF8F0] text-[#107E3E] p-1.5 rounded mt-1">
+              <strong>MO (${escapeHtml(t.executorName || '-')}):</strong> ${escapeHtml(t.repairAction)} • Part: ${escapeHtml(t.sparepartUsed)}
+            </div>
+            ${t.fotoAfter ? `<img src="${t.fotoAfter}" onclick="viewPhotoLightbox('${escapeAttr(t.fotoAfter)}','After ${t.id}')" class="mt-1.5 h-20 w-full object-cover rounded border border-[#107E3E] cursor-zoom-in" />` : ''}
+          `;
+          return renderAbnCard(t, btns, extra);
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+  return topHtml + _origViewAbnStatus();
+};
+
+// Hitung badge merah Abnormality Operator juga dari tiket WAITING_CONFIRMATION miliknya
+const _origGetAllBadgesVerif = getAllBadges;
+getAllBadges = function () {
+  const b = _origGetAllBadgesVerif();
+  const u = state.currentUser;
+  if (!u) return b;
+  const roleKey = getNormalizedRole(u);
+  const myVerif = state.abnTickets.filter(t => t.status === 'WAITING_CONFIRMATION' && t.reporterName === u.idUser).length;
+  const allVerif = state.abnTickets.filter(t => t.status === 'WAITING_CONFIRMATION').length;
+  if (roleKey === 'OPERATOR') {
+    b.abn_status = myVerif;
+    b.abnormality = myVerif;
+  } else if (roleKey === 'ADMIN') {
+    b.abn_status = allVerif;
+    b.abnormality = (b.abnormality || 0) + allVerif;
+  }
+  return b;
+};
+
+renderAll();
+// =========================================================================
+// UI/UX ENTERPRISE POLISH (NATIVE APP FEEL: BOTTOM NAV, SMOOTH TOUCH & SHADOWS)
+// =========================================================================
+(function () {
+  // 1. Suntikkan CSS tambahan untuk memperhalus animasi & estetika ala SAP Fiori Mobile
+  const styleId = 'lumaintProUiStyle';
+  if (!document.getElementById(styleId)) {
+    const st = document.createElement('style');
+    st.id = styleId;
+    st.textContent = `
+      button, .sap-card { transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease; }
+      button:active { transform: scale(0.97); }
+      .sap-card { border-radius: 14px; border: 1px solid #E2E8F0; }
+      .sap-input { border-radius: 10px !important; transition: border-color 0.15s, box-shadow 0.15s; }
+      /* Sembunyikan scrollbar bawaan tapi tetap bisa digeser */
+      ::-webkit-scrollbar { width: 4px; height: 4px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+      /* Padding bawah aman untuk HP dengan gesture bar / home indicator */
+      body { padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 64px); }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // 2. Buat Mobile Bottom Navigation Bar (Dock ala Native App)
+  function ensureMobileBottomNav() {
+    let nav = document.getElementById('nativeMobileNavDock');
+    const u = typeof state !== 'undefined' ? state.currentUser : null;
+
+    if (!u || typeof state === 'undefined' || state.currentView === 'login' || state.currentView === 'ewo_tv') {
+      if (nav) nav.remove();
+      return;
+    }
+
+    if (!nav) {
+      nav = document.createElement('nav');
+      nav.id = 'nativeMobileNavDock';
+      nav.className = 'fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-40 px-3 py-1.5 flex items-center justify-around shadow-lg md:hidden pb-safe';
+      document.body.appendChild(nav);
+    }
+
+    const v = state.currentView;
+    const badges = typeof getAllBadges === 'function' ? getAllBadges() : {};
+    const isHome = v === 'home';
+    const isAbn = v.startsWith('abn');
+    const isEwo = v.startsWith('ewo') && v !== 'ewo_tv';
+
+    nav.innerHTML = `
+      <button onclick="navigateTo('home')" class="flex flex-col items-center justify-center py-1 px-3 rounded-xl transition ${isHome ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-800'}">
+        <div class="relative">${svgIcon('home', 'w-5 h-5')}</div>
+        <span class="text-[10px] mt-0.5">Beranda</span>
+      </button>
+
+      <button onclick="navigateTo('abnormality')" class="flex flex-col items-center justify-center py-1 px-3 rounded-xl relative transition ${isAbn ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-800'}">
+        <div class="relative">
+          ${svgIcon('alert', 'w-5 h-5')}
+          ${waBadgeHtml(badges.abnormality)}
+        </div>
+        <span class="text-[10px] mt-0.5">Abn</span>
+      </button>
+
+      <button onclick="navigateTo('ewo_menu')" class="flex flex-col items-center justify-center py-1 px-3 rounded-xl relative transition ${isEwo ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-800'}">
+        <div class="relative">
+          ${svgIcon('wrench', 'w-5 h-5')}
+          ${waBadgeHtml(badges.ewo)}
+        </div>
+        <span class="text-[10px] mt-0.5">EWO</span>
+      </button>
+
+      <button onclick="navigateTo('abn_status')" class="flex flex-col items-center justify-center py-1 px-3 rounded-xl relative transition ${v === 'abn_status' ? 'text-brand font-bold' : 'text-slate-500 hover:text-slate-800'}">
+        <div class="relative">
+          ${svgIcon('activity', 'w-5 h-5')}
+          ${waBadgeHtml(badges.abn_status)}
+        </div>
+        <span class="text-[10px] mt-0.5">Status</span>
+      </button>
+
+      <button onclick="openAuthModal()" class="flex flex-col items-center justify-center py-1 px-3 rounded-xl text-slate-500 hover:text-slate-800 transition">
+        <div class="w-5 h-5 rounded-full btn-brand text-white font-bold text-[10px] flex items-center justify-center">${(u.idUser || 'U')[0].toUpperCase()}</div>
+        <span class="text-[10px] mt-0.5">Akun</span>
+      </button>
+    `;
+  }
+
+  // Kaitkan pembaruan dock ke fungsi render utama
+  const _origRenderAllUi = typeof renderAll === 'function' ? renderAll : null;
+  if (_origRenderAllUi) {
+    renderAll = function () {
+      _origRenderAllUi();
+      ensureMobileBottomNav();
+    };
+  }
+})();
