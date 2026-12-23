@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.marhendracahyoutomo_maker.twa",
+        "sha256_cert_fingerprints": ["52:66:33:7A:F8:6B:41:D5:AA:E2:DA:CE:A8:64:B9:C9:9A:ED:2C:60:21:19:F2:3B:4D:C3:8F:D4:55:71:79:DE"]
+      }
+    }]
