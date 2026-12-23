@@ -1,16 +1,15 @@
 {
   "name": "LUMAINT Maintenance App",
   "short_name": "LUMAINT",
-  "start_url": "./index.html",
+  "description": "Sistem Manajemen Maintenance Abnormality & EWO",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#F3F5F7",
   "theme_color": "#354A5F",
   "icons": [
-    {
-      "src": "logo-lumaint.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
