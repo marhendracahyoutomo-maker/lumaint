@@ -1128,3 +1128,81 @@ getAllBadges = function () {
 };
 
 renderAll();
+// =========================================================================
+// FITUR JALUR 2: BANNER INSTALL OTOMATIS (POP-UP ALA PLAY STORE DI HP)
+// =========================================================================
+let deferredInstallPrompt = null;
+
+// Tangkap sinyal instalasi bawaan browser Android
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  // Munculkan banner setelah 1.5 detik agar halaman selesai dimuat
+  setTimeout(showPwaInstallBanner, 1500);
+});
+
+function isAppAlreadyInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+         window.navigator.standalone === true;
+}
+
+function showPwaInstallBanner() {
+  // Jangan muncul jika sudah terinstall atau sudah ditutup sementara
+  if (isAppAlreadyInstalled()) return;
+  if (sessionStorage.getItem('pwa_banner_dismissed')) return;
+  if (document.getElementById('pwaInstallBanner')) return;
+
+  const banner = document.createElement('div');
+  banner.id = 'pwaInstallBanner';
+  banner.className = 'fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 bg-white border border-[#DDE2E7] shadow-2xl rounded-2xl p-4 z-50 flex flex-col gap-3 transition-all';
+  banner.innerHTML = `
+    <div class="flex items-center gap-3">
+      <img src="icon-192.png" alt="LUMAINT" class="w-12 h-12 rounded-xl object-contain shadow-sm bg-slate-50 border border-slate-100 shrink-0" />
+      <div class="flex-1 min-w-0">
+        <h4 class="font-bold text-xs text-[#22262A] leading-tight">Install Aplikasi LUMAINT</h4>
+        <p class="text-[11px] text-[#6A6D70] mt-0.5 leading-snug">Pasang di layar HP untuk akses lebih cepat & layar penuh.</p>
+      </div>
+      <button onclick="dismissPwaBanner()" class="text-slate-400 hover:text-slate-600 text-sm font-bold px-1.5 py-0.5">✕</button>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="triggerPwaInstall()" class="flex-1 py-2.5 rounded-xl bg-[#0A6ED1] hover:bg-[#085CAF] text-white text-xs font-bold shadow text-center active:scale-95 transition">
+        Install Aplikasi Sekarang
+      </button>
+      <button onclick="dismissPwaBanner()" class="py-2.5 px-3 rounded-xl bg-[#F3F5F7] text-slate-600 text-xs font-semibold hover:bg-slate-200">
+        Nanti
+      </button>
+    </div>
+  `;
+  document.body.appendChild(banner);
+}
+
+async function triggerPwaInstall() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    dismissPwaBanner();
+  } else {
+    // Panduan jika dibuka dari iPhone (Safari)
+    const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+    if (isIos) {
+      alert('Untuk meng-install di iPhone:\n1. Ketuk ikon Share (panah ke atas di bawah layar Safari)\n2. Pilih "Add to Home Screen"');
+    } else {
+      alert('Untuk meng-install di HP Android:\nKetuk menu titik tiga (⋮) di pojok kanan atas Chrome, lalu pilih "Install app".');
+    }
+  }
+}
+
+function dismissPwaBanner() {
+  const banner = document.getElementById('pwaInstallBanner');
+  if (banner) banner.remove();
+  sessionStorage.setItem('pwa_banner_dismissed', '1');
+}
+
+// Sembunyikan banner otomatis setelah berhasil di-install
+window.addEventListener('appinstalled', () => {
+  dismissPwaBanner();
+  if (typeof showToast === 'function') {
+    showToast('Aplikasi LUMAINT berhasil dipasang di HP Anda!', 'success');
+  }
+});
