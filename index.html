@@ -42,6 +42,16 @@
   </style>
 <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="logo-lumaint.svg" />
+<!-- OneSignal Web Push SDK v16 -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function(OneSignal) {
+      await OneSignal.init({
+        appId: "4917a5c0-37f1-4fff-9cfd-aa2f242d81f6",
+      });
+    });
+  </script>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -2410,5 +2420,44 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-sync.js"></script>
   <script src="data-center.js"></script>
+<script>
+    function lumaintOsExtId(name) {
+      return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    }
+    function syncOneSignalIdentity() {
+      if (!window.OneSignalDeferred) return;
+      OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          const u = (typeof state !== 'undefined') ? state.currentUser : null;
+          if (!u || !u.idUser) return;
+          const extId = lumaintOsExtId(u.idUser);
+          const roleKey = (typeof getNormalizedRole === 'function') ? getNormalizedRole(u) : (u.role || 'OPERATOR').toUpperCase();
+          const grup = (u.grup || '').toUpperCase().trim();
+          await OneSignal.login(extId);
+          await OneSignal.User.addTags({ nama: u.idUser, role: roleKey, grup: grup });
+        } catch (err) {
+          console.warn('OneSignal identity:', err);
+        }
+      });
+    }
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(function(OneSignal) {
+      try {
+        OneSignal.User.PushSubscription.addEventListener('change', function() { syncOneSignalIdentity(); });
+      } catch {}
+    });
+    if (typeof handlePageLogin === 'function') {
+      const _origLoginOs = handlePageLogin;
+      handlePageLogin = function(e) { _origLoginOs(e); setTimeout(syncOneSignalIdentity, 500); };
+    }
+    if (typeof logoutUser === 'function') {
+      const _origLogoutOs = logoutUser;
+      logoutUser = function() {
+        if (window.OneSignalDeferred) OneSignalDeferred.push(async function(OneSignal) { try { await OneSignal.logout(); } catch {} });
+        _origLogoutOs();
+      };
+    }
+    setTimeout(syncOneSignalIdentity, 1500);
+  </script>
 </body>
 </html>
