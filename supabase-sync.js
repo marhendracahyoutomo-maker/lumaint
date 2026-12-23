@@ -1247,3 +1247,97 @@ window.addEventListener('appinstalled', () => {
 window.addEventListener('load', () => {
   setTimeout(showPwaInstallBanner, 1000);
 });
+// =========================================================================
+// FITUR NAVIGASI HP NATIVE (TOMBOL KEMBALI HP MUNDUR HALAMAN ALA WHATSAPP)
+// =========================================================================
+(function () {
+  let isNavigatingFromHistory = false;
+  let lastHomeBackPress = 0;
+
+  // 1. Inisialisasi riwayat awal browser saat aplikasi dibuka
+  window.addEventListener('load', () => {
+    const cur = typeof state !== 'undefined' && state.currentUser ? state.currentView : 'login';
+    history.replaceState({ view: cur, root: true }, '', location.pathname + '#' + cur);
+  });
+
+  // 2. Cegat fungsi navigateTo agar setiap pindah menu tercatat di riwayat tombol kembali HP
+  if (typeof navigateTo === 'function') {
+    const _origNavigateTo = navigateTo;
+    navigateTo = function (view, extra = null) {
+      if (!isNavigatingFromHistory && typeof state !== 'undefined' && state.currentView !== view) {
+        history.pushState({ view: view, extra: extra }, '', location.pathname + '#' + view);
+      }
+      _origNavigateTo(view, extra);
+    };
+  }
+
+  // 3. Catat riwayat saat ada pop-up / modal / zoom foto yang terbuka
+  function observeModalOpen(modalId) {
+    const el = document.getElementById(modalId);
+    if (!el) return;
+    const observer = new MutationObserver(() => {
+      if (!el.classList.contains('hidden')) {
+        history.pushState({ isModal: true, modalId: modalId }, '', location.hash);
+      }
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    observeModalOpen('actionModal');
+    observeModalOpen('authModal');
+  });
+
+  // 4. Tangkap pencetan tombol KEMBALI dari HP (Tombol Navigasi / Usap Samping)
+  window.addEventListener('popstate', (e) => {
+    // A. Prioritas 1: Jika ada Pop-up Aksi / Zoom Foto terbuka, tutup pop-up-nya dulu!
+    const actionModal = document.getElementById('actionModal');
+    if (actionModal && !actionModal.classList.contains('hidden')) {
+      actionModal.classList.add('hidden');
+      return;
+    }
+
+    // B. Prioritas 2: Jika ada menu Profil / Ganti Akun terbuka, tutup menunya dulu!
+    const authModal = document.getElementById('authModal');
+    if (authModal && !authModal.classList.contains('hidden')) {
+      authModal.classList.add('hidden');
+      return;
+    }
+
+    // C. Prioritas 3: Jika panel lonceng notifikasi terbuka, tutup dulu!
+    const notifPanel = document.getElementById('notifPanel');
+    if (notifPanel && !notifPanel.classList.contains('hidden')) {
+      notifPanel.classList.add('hidden');
+      return;
+    }
+
+    if (typeof state === 'undefined' || !state.currentUser) return;
+
+    // D. Prioritas 4: Jika berada di Menu Utama (Home), aktifkan "Tekan Sekali Lagi untuk Keluar"
+    if (state.currentView === 'home' || state.currentView === 'login') {
+      const now = Date.now();
+      if (now - lastHomeBackPress < 2000) {
+        // Pengguna menekan kembali 2x berturut-turut -> izinkan keluar aplikasi
+        history.back();
+      } else {
+        lastHomeBackPress = now;
+        if (typeof showToast === 'function') {
+          showToast('Tekan sekali lagi untuk keluar aplikasi', 'info');
+        }
+        // Tahan agar aplikasi tidak langsung menutup
+        history.pushState({ view: 'home', root: true }, '', location.pathname + '#home');
+      }
+      return;
+    }
+
+    // E. Prioritas 5: Mundur satu langkah ke menu induknya
+    isNavigatingFromHistory = true;
+    if (e.state && e.state.view) {
+      navigateTo(e.state.view, e.state.extra || null);
+    } else {
+      const parentTarget = typeof getBackTarget === 'function' ? getBackTarget(state.currentView) : 'home';
+      navigateTo(parentTarget || 'home');
+    }
+    isNavigatingFromHistory = false;
+  });
+})();
