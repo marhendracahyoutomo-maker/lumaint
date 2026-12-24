@@ -36,14 +36,7 @@
         }
         try {
           let prepared=s;
-          if(s.activity_id==='ACT-ROLLING-MO' && !s.suggested_pic) {
-            const candidates=(AIP.rollingCfg||[]).filter(m=>m.active && String(m.grup||'').toUpperCase()===String(s.grup).toUpperCase());
-            const counts=new Map();
-            for(const t of state.amTickets||[]) if(t.planDate===s.plan_date && t.suggestedMo) counts.set(t.suggestedMo,(counts.get(t.suggestedMo)||0)+1);
-            candidates.sort((a,b)=>(counts.get(a.moName)||0)-(counts.get(b.moName)||0)||(Number(a.order)||0)-(Number(b.order)||0));
-            const pick=candidates.find(m=>(counts.get(m.moName)||0)<(Number(m.capacity)||AIP.rules.moDailyCapacity||3));
-            if(pick) prepared={...s,suggested_pic:pick.moName};
-          }
+          if(!s.suggested_pic) prepared={...s,suggested_pic:aipSuggestMo(s).name};
           const result=await amCreateFromAiSchedule(prepared);
           if(result.created) {
             created++;

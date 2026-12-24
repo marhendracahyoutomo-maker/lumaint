@@ -400,7 +400,7 @@
   function viewAipInput() {
     if (!aipCanStaff()) return `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#BB0000] font-bold">Akses khusus Admin / Staff.</div>`;
     const machs = aipMachinesAll();
-    const acts = AIP.activities.filter(a => a.active);
+    const acts = aipPlanActs();
     const filteredSch = AIP.schedules.filter(s => AIP.schedFilter === 'ALL' || s.status === AIP.schedFilter);
 
     return `
@@ -426,7 +426,7 @@
             <span class="text-[11px] text-[#6A6D70]">Otomatis membaca tab PLANNING (SHIFT 1/2/3 &amp; sel AM)</span>
             <input type="file" accept=".xlsx,.xls,.csv" onchange="aipHandleExcelUpload(event)" class="hidden" />
           </label>
-          <select id="aipPlanAct" class="border rounded-lg p-2 text-xs"><option value="">Kegiatan untuk planning produksi (hanya sel AM jika kosong)</option>${AIP.activities.filter(a=>a.active).map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('')}</select><button type="button" onclick="aipBuildFromParams()" class="border rounded-lg p-2 text-xs font-bold">Hitung jadwal 15 hari dari parameter</button>
+          <select id="aipPlanAct" class="border rounded-lg p-2 text-xs"><option value="">Kegiatan untuk planning produksi (hanya sel AM jika kosong)</option>${aipPlanActs().map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('')}</select><button type="button" onclick="aipBuildFromParams()" class="border rounded-lg p-2 text-xs font-bold">Hitung jadwal 15 hari dari parameter</button>
         </div>
 
         ${AIP.drafts.length ? `
@@ -462,7 +462,7 @@
                           ${acts.map(a => `<option value="${escapeAttr(a.id)}" ${d.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}
                         </select>
                       </td>
-                      <td class="p-2 min-w-[140px]"><select aria-label="Keikutsertaan" onchange="aipEditDraft(${i},'participation',this.value)"><option value="">Perlu cek</option><option value="true" ${d.participation===true?'selected':''}>Ikut</option><option value="false" ${d.participation===false?'selected':''}>Tidak ikut</option></select><input value="${escapeAttr(d.notes || '')}" placeholder="Catatan..." onchange="AIP.drafts[${i}].notes=this.value" class="sap-input px-1.5 py-1 text-[11px]"/></td>
+                      <td class="p-2 min-w-[170px]">${aipPicCell(d, i)}<div class="text-[10px] mt-1">Keikutsertaan mesin</div><select aria-label="Keikutsertaan" onchange="aipEditDraft(${i},'participation',this.value)"><option value="">Perlu cek</option><option value="true" ${d.participation===true?'selected':''}>Ikut</option><option value="false" ${d.participation===false?'selected':''}>Tidak ikut</option></select><input value="${escapeAttr(d.notes || '')}" placeholder="Catatan..." onchange="AIP.drafts[${i}].notes=this.value" class="sap-input px-1.5 py-1 text-[11px]"/></td>
                       <td class="p-2 text-[10px]">${d.needs_verify ? `<span class="text-[#E9730C] font-bold">⚠ Perlu Verifikasi</span><div class="text-[#6A6D70]">${escapeHtml(d.verify_reason)}</div>` : `<span class="text-[#107E3E] font-bold">✓ Siap</span>`}</td>
                     </tr>
                   `).join('')}
@@ -563,7 +563,7 @@
   const aipFinishDrafts = list => list.map(aipPrepareDraft).map(d => { const r = aipDraftReasons(d); return { ...d, needs_verify: r.length > 0, verify_reason: r.join('; ') }; });
   window.aipPrepareDraft = (d) => {
     const m = aipMatchMaster(d.machine_raw || d.machine_code, aipMachinesAll(), ['code','name','aliases']);
-    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, AIP.activities.filter(x=>x.active).map(x=>({...x, aliases:[...aipAliases(x.aliases), ...(ACT_ALIAS[x.code]||[])]})), ['id','code','name','aliases']);
+    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, aipPlanActs().map(x=>({...x, aliases:[...aipAliases(x.aliases), ...(ACT_ALIAS[x.code]||[])]})), ['id','code','name','aliases']);
     const flag = d.participation ?? d.ikut_kegiatan ?? d.included;
     const participation = aipParticipation(flag);
     return {...d, machine_code:m?.code || '', machine_name:m?.name || d.machine_raw || '', activity_id:a?.id || '', activity_name:a?.name || d.activity_raw || d.activity_name || '', participation};
@@ -600,7 +600,7 @@
   };
   window.aipBuildFromParams = () => {
     const out = [], today = aipDay(aipToday());
-    AIP.activities.filter(a => a.active && a.startDate && (a.machines || []).length).forEach(a => {
+    aipPlanActs().filter(a => a.startDate && (a.machines || []).length).forEach(a => {
       for (let n = today; n < today + 15; n++) (a.machines).forEach(code => (a.shift ? [a.shift] : a.frequency === 'SHIFTLY' ? ['S1','S2','S3'] : ['S1']).forEach(shift_code => {
         const d = { keep: true, plan_date: aipISO(n), shift_code, machine_code: code, machine_name: aipMachinesAll().find(m => m.code === code)?.name || code, activity_id: a.id, participation: true };
         if (!aipDraftReasons(d).length) out.push(d);
@@ -608,6 +608,38 @@
     });
     if (!out.length) return showToast('Tidak ada jadwal jatuh tempo. Isi Tanggal Mulai dan Mesin di Master Kegiatan.', 'info');
     AIP.drafts = out; AIP.draftSource = 'Parameter'; renderCurrentView();
+  };
+  window.aipPlanActs = () => AIP.activities.filter(a => a.active && a.code !== 'ROLLING_MO');
+  window.aipMoList = grup => {
+    const G = String(grup || '').toUpperCase(), role = u => getNormalizedRole(u) === 'MO';
+    const off = n => state.rosterOverrides?.[n]?.status === 'CUTI';
+    const cfg = (AIP.rollingCfg || []).filter(m => m.active && String(m.grup || '').toUpperCase() === G).map(m => ({ name: m.moName, order: Number(m.order) || 0, cap: Number(m.capacity) }));
+    const list = cfg.length ? cfg : (state.users || []).filter(u => role(u) && String(u.grup || '').toUpperCase() === G).map((u, i) => ({ name: u.idUser, order: i }));
+    return list.filter(m => !off(m.name));
+  };
+  // Giliran: MO yang paling lama tidak mengerjakan kegiatan ini, dalam batas kapasitas harian
+  window.aipSuggestMo = (d, planned = []) => {
+    const act = aipAct(d.activity_id);
+    if (!act || act.targetRole !== 'MO' || !d.plan_date) return { name: '', last: null };
+    const past = [...(state.amTickets || []).filter(t => t.status !== 'CANCELLED').map(t => ({ mo: t.executorName || t.suggestedMo, date: t.planDate, shift: t.shiftCode, act: t.planningActivityId, type: t.typeLabel, machine: t.machineName })),
+      ...planned.map(p => ({ mo: p.suggested_pic, date: p.plan_date, shift: p.shift_code, act: p.activity_id, machine: p.machine_name }))].filter(x => x.mo);
+    const same = past.filter(x => x.act === act.id || x.type === act.name);
+    const key = x => `${x.date} ${x.shift}`;
+    const lastOf = n => same.filter(x => x.mo === n).map(key).sort().pop() || '';
+    const load = n => past.filter(x => x.mo === n && x.date === d.plan_date).length;
+    const list = aipMoList(aipShiftToGrup(d.shift_code, d.plan_date));
+    const free = list.filter(m => load(m.name) < (m.cap || AIP.rules.moDailyCapacity || 3));
+    const pick = (free.length ? free : list).sort((a, b) => lastOf(a.name).localeCompare(lastOf(b.name)) || load(a.name) - load(b.name) || a.order - b.order)[0];
+    const last = same.filter(x => String(x.machine).toUpperCase() === String(d.machine_name).toUpperCase() && x.date <= d.plan_date).sort((a, b) => key(b).localeCompare(key(a)))[0];
+    return { name: pick?.name || '', last: last || null };
+  };
+  const aipPicCell = (d, i) => {
+    if (aipAct(d.activity_id)?.targetRole !== 'MO') return '<div class="text-[10px]">Pelaksana: Operator (ditentukan Staff)</div>';
+    const planned = AIP.drafts.slice(0, i).filter(x => x.keep);
+    const s = aipSuggestMo(d, planned);
+    if (!d.picManual) d.suggested_pic = s.name;
+    const names = aipMoList(aipShiftToGrup(d.shift_code, d.plan_date)).map(m => m.name);
+    return `<div class="text-[10px] font-bold">${d.picManual ? 'MO dipilih' : 'Saran MO (rolling)'}</div><select aria-label="MO" class="sap-input px-1.5 py-1 text-[11px]" onchange="AIP.drafts[${i}].suggested_pic=this.value;AIP.drafts[${i}].picManual=true;renderCurrentView()"><option value="">Belum ditentukan</option>${names.map(n => `<option value="${escapeAttr(n)}" ${d.suggested_pic === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select><div class="text-[10px]">Terakhir di mesin ini: ${s.last ? escapeHtml(`${s.last.mo} (${s.last.date})`) : 'belum ada data'}</div>`;
   };
   window.aipDraftReasons = d => {
     const m = aipMachinesAll().find(x=>x.code===d.machine_code);
@@ -652,7 +684,7 @@
           mimeType: f.type,
           base64Data: b64,
           knownMachines: aipMachinesAll().map(m => ({ code: m.code, name: m.name })),
-          knownActivities: AIP.activities.filter(a => a.active).map(a => ({ id: a.id, name: a.name }))
+          knownActivities: aipPlanActs().map(a => ({ id: a.id, name: a.name }))
         }
       });
       if (error || !data?.ok) throw new Error(data?.error || error?.message || 'AI OCR gagal');
@@ -809,7 +841,7 @@
           <div><label class="font-semibold block mb-1">Shift *</label><select id="asShift" class="sap-input px-2.5 py-2">${['S1','S2','S3'].map(sh=>`<option value="${sh}" ${s.shift_code===sh?'selected':''}>${sh} (Grup ${aipShiftToGrup(sh)})</option>`).join('')}</select></div>
         </div>
         <div><label class="font-semibold block mb-1">Mesin (hanya mesin terpilih yang dibuatkan tiket) *</label><select id="asMach" required class="sap-input px-2.5 py-2"><option value="">-- Pilih Mesin --</option>${machs.map(m=>`<option value="${escapeAttr(m.code)}" ${s.machine_code===m.code?'selected':''}>${escapeHtml(m.name)} (${escapeHtml(m.code)})</option>`).join('')}</select></div>
-        <div><label class="font-semibold block mb-1">Kegiatan AM *</label><select id="asAct" required class="sap-input px-2.5 py-2">${AIP.activities.filter(a=>a.active).map(a=>`<option value="${escapeAttr(a.id)}" ${s.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>
+        <div><label class="font-semibold block mb-1">Kegiatan AM *</label><select id="asAct" required class="sap-input px-2.5 py-2">${aipPlanActs().map(a=>`<option value="${escapeAttr(a.id)}" ${s.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>
         <div><label class="font-semibold block mb-1">Keterangan / Instruksi</label><textarea id="asNote" rows="2" class="sap-input p-2">${escapeHtml(s.notes || '')}</textarea></div>
         <div><label class="font-semibold block mb-1">Status</label><select id="asStat" class="sap-input px-2.5 py-2"><option ${s.status==='Menunggu Validasi'?'selected':''}>Menunggu Validasi</option><option ${s.status==='Tervalidasi'?'selected':''}>Tervalidasi</option></select></div>
         <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Simpan Jadwal</button>
