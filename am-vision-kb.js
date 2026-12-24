@@ -507,14 +507,35 @@
       return j?.content?.[0]?.text || '{}';
     }
 
-    // 4. GOOGLE GEMINI + AUTO-FALLBACK ANTI-503
+    // 4. GOOGLE GEMINI + AUTO-DISCOVER MODEL AKTIF & FALLBACK ANTI-503
+    let liveModels = [];
+    try {
+      const mResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (mResp.ok) {
+        const mJson = await mResp.json();
+        liveModels = (mJson.models || [])
+          .filter(m =>
+            (m.supportedGenerationMethods || []).includes('generateContent') &&
+            /gemini/i.test(m.name) &&
+            !/embedding|imagen|veo|tts|audio|live|aqa|robotics|lyria|image|2\.0-flash/i.test(m.name)
+          )
+          .map(m => m.name.replace(/^models\//, ''));
+      }
+    } catch {}
+
+    // Urutkan prioritas: flash-lite -> flash-latest -> flash lainnya -> pro
+    const preferredOrder = liveModels.sort((a, b) => {
+      const score = n => (/flash-lite/i.test(n) ? 1 : /flash-latest/i.test(n) ? 2 : /flash/i.test(n) ? 3 : /pro/i.test(n) ? 4 : 5);
+      return score(a) - score(b);
+    });
+
     const candidateModels = [...new Set([
       model,
-      'gemini-2.5-pro',
-      'gemini-flash-latest',
+      ...preferredOrder,
       'gemini-2.5-flash-lite',
-      'gemini-2.0-flash'
-    ].filter(Boolean))];
+      'gemini-flash-latest',
+      'gemini-2.5-pro'
+    ].filter(m => m && !/2\.0-flash/i.test(m)))].slice(0, 8);
 
     const reqBody = JSON.stringify({
       contents: [{
@@ -529,10 +550,10 @@
       }
     });
 
-    let lastErr = '';
+    const errorLog = [];
     for (let i = 0; i < candidateModels.length; i++) {
       const tryModel = candidateModels[i];
-      if (i > 0) showToast(`Server sibuk, otomatis beralih ke ${tryModel}...`, 'info');
+      if (i > 0) showToast(`Beralih ke ${tryModel}...`, 'info');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tryModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetch(url, {
         method: 'POST',
@@ -544,17 +565,18 @@
         return j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       }
       const errTxt = await resp.text();
-      lastErr = `Gemini (${tryModel} - ${resp.status}): ${errTxt.slice(0, 120)}`;
+      errorLog.push(`${tryModel}: ${resp.status}`);
+      if (resp.status === 401 || resp.status === 403) {
+        throw new Error(`Gemini API Key ditolak (${resp.status}): ${errTxt.slice(0, 120)}`);
+      }
       if ([503, 429, 404].includes(resp.status)) {
-        await new Promise(r => setTimeout(r, 1200));
+        if (resp.status !== 404) await new Promise(r => setTimeout(r, 1200));
         continue;
       }
-      throw new Error(lastErr);
+      throw new Error(`Gemini (${tryModel} - ${resp.status}): ${errTxt.slice(0, 120)}`);
     }
-    throw new Error(lastErr || 'Semua model Gemini sedang sibuk. Coba lagi sebentar atau beralih ke OpenRouter.');
-  }
-
-  async function extractPlanningFromImageWithVision(file) {
+    throw new Error(`Semua model Gemini gagal (${errorLog.join(' | ')}). Coba lagi sebentar atau beralih ke OpenRouter.`);
+  } {
     ensureKbAndVisionConfig();
     const vc = state.amConfig.aiVisionCfg || DEFAULT_VISION_CFG;
     const provider = PROVIDER_PRESETS[vc.provider] ? vc.provider : 'gemini';
