@@ -576,7 +576,9 @@
       throw new Error(`Gemini (${tryModel} - ${resp.status}): ${errTxt.slice(0, 120)}`);
     }
     throw new Error(`Semua model Gemini gagal (${errorLog.join(' | ')}). Coba lagi sebentar atau beralih ke OpenRouter.`);
-  } {
+  }
+
+  async function extractPlanningFromImageWithVision(file) {
     ensureKbAndVisionConfig();
     const vc = state.amConfig.aiVisionCfg || DEFAULT_VISION_CFG;
     const provider = PROVIDER_PRESETS[vc.provider] ? vc.provider : 'gemini';

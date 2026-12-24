@@ -71,7 +71,14 @@
     if (t.planDate < todayStr) return true;  // Tiket hari lalu yang belum CLOSED tetap tampil agar diselesaikan
     const lockShiftHour = state.amConfig?.ticketParams?.gateByShiftHour !== false;
     if (!lockShiftHour) return true;
-    return unlockedShiftsToday.has((t.shiftCode || 'S1').toUpperCase());
+    const code = (t.shiftCode || 'S1').toUpperCase();
+    const configured = window.AIP?.rules?.shiftTriggers?.[code];
+    const hours = getActiveShiftInfo(new Date()).activeHours || {};
+    const trigger = configured || hours[code]?.[0];
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(trigger || '')) return false;
+    const [h,m] = trigger.split(':').map(Number);
+    const now = new Date();
+    return now.getHours()*60 + now.getMinutes() >= h*60+m;
   }
 
   // Master Kegiatan + Poin Standar Default
@@ -436,7 +443,7 @@
     state.amTickets = sortAmDesc([ticket, ...state.amTickets.filter(x => x.id !== ticket.id)]);
     safeSet(AM_KEYS.TICKETS, state.amTickets);
 
-    if (typeof sbClient === 'undefined' || !sbClient) return;
+    if (typeof sbClient === 'undefined' || !sbClient) return false;
     try {
       pendingAmIds.add(ticket.id);
       const copy = JSON.parse(JSON.stringify(ticket));
@@ -467,9 +474,11 @@
       safeSet(AM_KEYS.TICKETS, state.amTickets);
     } catch (err) {
       console.warn('AM Supabase sync:', err.message || err);
+      return false;
     } finally {
       pendingAmIds.delete(ticket.id);
     }
+    return true;
   }
 
   async function deleteAmTicketFromCloud(id) {
@@ -1226,6 +1235,38 @@
       navigateTo('am_scheduled');
       showToast(`Terbit: ${todayCount} aktif hari ini, ${futureCount} terjadwal untuk hari berikutnya!`);
     }
+  };
+
+  // AI Planning memakai objek dan alur AM yang sama, bukan tabel tiket terpisah.
+  const AIP_ACTIVITY_MAP = { 'ACT-ORING':'ORING_SHIFTLY', 'ACT-TEFLON':'TEFLON_2MINGGUAN', 'ACT-CHECKLIST':'CHECKLIST_MESIN', 'ACT-BASIC':'BASIC_CONDITION', 'ACT-ROLLING-MO':'ROLLING_MINGGUAN' };
+  window.amCreateFromAiSchedule = async function(s) {
+    const act = state.amConfig.activityTypes.find(a => a.id === s.activity_id) || state.amConfig.activityTypes.find(a => a.id === AIP_ACTIVITY_MAP[s.activity_id]);
+    if (!act) throw new Error('Kegiatan belum terhubung ke master AM: ' + s.activity_id);
+    const machine = state.amConfig.machines.find(m => [m.code,...(m.alias||[])].some(a => String(a).trim().toUpperCase() === String(s.machine_name||'').trim().toUpperCase() || String(a).trim().toUpperCase() === String(s.machine_code||'').trim().toUpperCase()));
+    if (!machine) throw new Error('Mesin belum ada di master AM: ' + (s.machine_name || s.machine_code));
+    const key = t => t.planDate === s.plan_date && t.shiftCode === s.shift_code && t.machineName === machine.code && t.amType === act.id;
+    const duplicate = state.amTickets.find(t => t.scheduleId === s.id || (t.status !== 'CANCELLED' && key(t)));
+    if (duplicate) return { ticket: duplicate, created: false };
+    const stableId = 'AIP-' + encodeURIComponent(s.id);
+    if (typeof sbClient === 'undefined' || !sbClient) throw new Error('Supabase belum terhubung.');
+    const remote = await sbClient.from('am_tickets').select('data').eq('id', stableId).maybeSingle();
+    if (remote.error) throw remote.error;
+    if (remote.data?.data) {
+      const old = remote.data.data;
+      state.amTickets = [old, ...state.amTickets.filter(x=>x.id!==old.id)];
+      safeSet(AM_KEYS.TICKETS, state.amTickets);
+      return {ticket:old,created:false};
+    }
+    const d = { planDate:s.plan_date, shiftCode:s.shift_code, grup:s.grup, machineName:machine.code,
+      amType:act.id, typeLabel:act.label, targetRole:s.target_role === 'OP' ? 'OP' : (s.target_role || act.defaultTargetRole),
+      activeNozzles:machine.activeNozzles, suggestedMo:s.suggested_pic || '', detail:s.notes || '' };
+    const t = createTicketObject(d, 'AI Planning');
+    t.id = stableId;
+    t.scheduleId = s.id; t.planningActivityId = s.activity_id;
+    // ID stabil: dua klien yang membaca jadwal yang sama tidak membuat dua tiket.
+    const ok = await pushAmTicket(t);
+    if (!ok) throw new Error('Tiket tersimpan lokal tetapi belum terkonfirmasi ke server. Coba sinkronkan.');
+    return { ticket:t, created:true };
   };
 
   // =========================================================================
@@ -2188,7 +2229,12 @@
     t.status = 'WAITING_VERIFY';
 
     const ngPts = pts.filter(p => p.status === 'NG');
-    if (ngPts.length > 0 && state.amConfig.ticketParams.autoCreateAbnOnNg && typeof nextAbnId === 'function') {
+    const autoAbn = t.scheduleId ? window.AIP?.rules?.autoCreateAbnOnNotOk !== false : state.amConfig.ticketParams.autoCreateAbnOnNg;
+    if (ngPts.length > 0 && autoAbn && !t.generatedAbnId && typeof nextAbnId === 'function') {
+      const prior = state.abnTickets.find(a => a.sourceAmId === t.id);
+      if (prior) t.generatedAbnId = prior.id;
+    }
+    if (ngPts.length > 0 && autoAbn && !t.generatedAbnId && typeof nextAbnId === 'function') {
       const u = state.currentUser;
       const abnTkt = {
         id: nextAbnId(),
@@ -2208,6 +2254,8 @@
         executorName: '', returnedBy: '', executorGrup: '', isProject: false,
         returnReason: '', repairAction: '', sparepartUsed: '', fotoAfter: '', closedAt: ''
       };
+      abnTkt.sourceAmId = t.id;
+      t.generatedAbnId = abnTkt.id;
       state.abnTickets.unshift(abnTkt);
       safeSet(KEYS.ABN_TICKETS, state.abnTickets);
       pushToCloud('upsert_abn', abnTkt);
@@ -2803,6 +2851,7 @@
     const cnt = getAmCounts();
     const isAdmOrStaff = role === 'ADMIN' || role === 'STAFF' || role === 'PLANNER';
     const cards = [
+      { id: 'aip_menu', label: 'AI Planning', desc: 'Input jadwal, validasi & generator tiket otomatis', icon: 'cpu', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
       { id: 'am_admin', label: 'Input Schedule & Generator', desc: 'Upload Planning, Parameter Generator & Nozzle', icon: 'calendar', tint: 'bg-[#EBF4FD] text-[#0A6ED1]', badge: 0, show: isAdmOrStaff },
       { id: 'am_scheduled', label: 'Wadah Jadwal Admin', desc: `Daftar Tiket Terjadwal (${cnt.scheduledFuture} Besok/Mendatang) & Edit Isi`, icon: 'folder', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
       { id: 'am_standards', label: 'Master Standar & Parameter', desc: 'Setting Poin Cek, Foto Std, Frekuensi & GSheet', icon: 'gear', tint: 'bg-[#ECEFF3] text-[#354A5F]', badge: 0, show: isAdmOrStaff },
