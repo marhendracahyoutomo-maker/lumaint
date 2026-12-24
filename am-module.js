@@ -1258,7 +1258,7 @@
       return {ticket:old,created:false};
     }
     const d = { planDate:s.plan_date, shiftCode:s.shift_code, grup:s.grup, machineName:machine.code,
-      amType:act.id, typeLabel:act.label, targetRole:s.target_role === 'OP' ? 'OP' : (s.target_role || act.defaultTargetRole),
+      amType:act.id, typeLabel:act.label, targetRole:s.target_role || (window.AIP?.activities||[]).find(a=>a.id===s.activity_id)?.targetRole || act.defaultTargetRole,
       activeNozzles:Number(s.data?.nozzle_qty) || machine.activeNozzles, suggestedMo:s.suggested_pic || '', detail:s.notes || '' };
     const t = createTicketObject(d, 'AI Planning');
     t.id = stableId;
@@ -3291,6 +3291,32 @@
     `;
   }
 
+  const amGuard = (fn, action) => { const orig = window[fn]; window[fn] = async function (...args) {
+    if (!isAdminNS()) { args[0]?.preventDefault?.(); return showToast('Khusus Admin.', 'error'); }
+    const id = action === 'UPDATE' ? args[1] : args[0], find = () => JSON.parse(JSON.stringify(state.amTickets.find(t => t.id === id) || null));
+    const before = find(); await orig.apply(this, args); const after = find();
+    if (action && JSON.stringify(before) !== JSON.stringify(after)) window.aipAudit?.(action, 'TICKET', id, `${action} tiket ${before?.machineName}`, { before, after });
+  }; };
+
+  const amWeek = { date: '', f: {} };
+  window.amWeekSet = (k, v) => { if (k === 'date') amWeek.date = v; else amWeek.f[k] = v; renderCurrentView(); };
+  function amWeeklyTable() {
+    const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    const mon = new Date((amWeek.date || iso(new Date())) + 'T12:00:00'); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+    const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+    const from = iso(mon), to = iso(sun), hours = getActiveShiftInfo(new Date()).activeHours || {}, e = v => escapeHtml(String(v || '-'));
+    const heads = ['Tanggal','Kegiatan','Mesin','Shift','Start','End','MO','OP','Status','Keterangan'];
+    const person = (t, op) => t.executorName && String(t.executorRole).startsWith('OP') === op ? t.executorName : 'Belum Ditugaskan';
+    const all = state.amTickets.filter(t => t.planDate >= from && t.planDate <= to && (isAdminNS() || t.grup === state.currentUser?.grup))
+      .sort((a, b) => (a.planDate + a.shiftCode).localeCompare(b.planDate + b.shiftCode))
+      .map(t => [t.planDate, t.typeLabel, t.machineName, t.shiftCode, window.AIP?.rules?.shiftTriggers?.[t.shiftCode] || hours[t.shiftCode]?.[0], hours[t.shiftCode]?.[1], person(t, false), person(t, true), t.status, t.detail]);
+    const rows = all.filter(r => Object.entries(amWeek.f).every(([i, v]) => !v || r[i] === v));
+    const filters = [0,1,2,3,6,7,8].map(i => `<select onchange="amWeekSet('${i}',this.value)" class="border rounded p-1"><option value="">${heads[i]}: semua</option>${[...new Set(all.map(r => r[i]))].map(v => `<option ${amWeek.f[i] === v ? 'selected' : ''}>${e(v)}</option>`).join('')}</select>`).join('');
+    return `<div class="sap-card rounded-xl p-3 mb-3 text-xs"><b>Jadwal Mingguan ${from} s/d ${to}</b>
+      <div class="flex flex-wrap gap-1 my-2"><input type="date" value="${amWeek.date || from}" onchange="amWeekSet('date',this.value)" class="border rounded p-1">${filters}</div>
+      <div class="overflow-x-auto"><table class="w-full whitespace-nowrap"><tr>${heads.map(h => `<th class="p-1 text-left">${h}</th>`).join('')}</tr>${rows.map(r => `<tr class="border-t">${r.map(c => `<td class="p-1">${e(c)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="10" class="p-2">Tidak ada tiket pada filter ini.</td></tr>'}</table></div></div>`;
+  }
+
   function viewAmStaffBucket() {
     const u = state.currentUser;
     const myGrup = (u.grup || '').toUpperCase();
@@ -3368,7 +3394,7 @@
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, ok
                   ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="flex-1 py-2 rounded-lg btn-brand text-xs font-bold">Assign OP/MO</button>
-                     <button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="px-3 py-2 rounded-lg border text-xs font-bold">Edit</button>`
+                     ${isAdminNS() ? `<button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="px-3 py-2 rounded-lg border text-xs font-bold">Edit</button>` : ''}`
                   : `<span class="text-[11px] text-[#6A6D70]">Menunggu Assign Staff Grup ${escapeHtml(t.grup)}</span>`,
                   { showQuickMoSelect: ok }
                 );
@@ -3544,9 +3570,9 @@
     if (state.currentUser && v && v.startsWith('am_')) {
       if (v === 'am_menu') el.innerHTML = viewAmLauncher();
       else if (v === 'am_admin') el.innerHTML = viewAmAdminSchedule();
-      else if (v === 'am_scheduled') el.innerHTML = viewAmScheduledAdminBucket();
+      else if (v === 'am_scheduled') el.innerHTML = amWeeklyTable() + viewAmScheduledAdminBucket();
       else if (v === 'am_standards') el.innerHTML = viewAmStandardsAdmin();
-      else if (v === 'am_staff') el.innerHTML = viewAmStaffBucket();
+      else if (v === 'am_staff') el.innerHTML = amWeeklyTable() + viewAmStaffBucket();
       else if (v === 'am_op') el.innerHTML = viewAmExecutorBucket('OPERATOR');
       else if (v === 'am_mo') el.innerHTML = viewAmExecutorBucket('MO');
       else if (v === 'am_history') el.innerHTML = viewAmHistory();
@@ -3570,4 +3596,11 @@
     pullAmTickets();
     renderAll();
   }, 400);
+  amGuard('amOpenAdminEditTicketModal'); amGuard('amSaveAdminEditTicket', 'UPDATE'); amGuard('amConfirmDeleteTicket', 'DELETE');
+  const assign = window.amConfirmAssign;
+  window.amConfirmAssign = async function (ev, id) {
+    const t = state.amTickets.find(x => x.id === id), before = { executorName: t?.executorName, status: t?.status };
+    await assign.call(this, ev, id);
+    window.aipAudit?.('ASSIGN', 'TICKET', id, `Penugasan ${t?.machineName}`, { before, after: { executorName: t?.executorName, status: t?.status } });
+  };
 })();

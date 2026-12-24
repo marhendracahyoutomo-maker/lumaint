@@ -426,6 +426,7 @@
             <span class="text-[11px] text-[#6A6D70]">Otomatis membaca tab PLANNING (SHIFT 1/2/3 &amp; sel AM)</span>
             <input type="file" accept=".xlsx,.xls,.csv" onchange="aipHandleExcelUpload(event)" class="hidden" />
           </label>
+          <select id="aipPlanAct" class="border rounded-lg p-2 text-xs"><option value="">Kegiatan untuk planning produksi (hanya sel AM jika kosong)</option>${AIP.activities.filter(a=>a.active).map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('')}</select>
         </div>
 
         ${AIP.drafts.length ? `
@@ -524,6 +525,9 @@
     // "21", "MC 21", "Machine 21": cocokkan nomor, hanya jika hasilnya tunggal
     if (!hits.length && isMach && /^\s*(M\s*\/\s*C|MC|MACHINE|MESIN)?[\s.#-]*\d+\s*$/i.test(String(raw)))
       hits = list.filter(i => names(i).some(v => aipMachNo(v) === aipMachNo(raw)));
+    // Urutan kata & nol di depan diabaikan: "APL4S 21 8L (LIM08020)" = "APL4S 8L 21", "HUITUO 01" = "HUITUO 1"
+    const sig = v => String(v).toUpperCase().replace(/\(.*?\)/g, ' ').split(/[^A-Z0-9]+/).filter(Boolean).map(x => x.replace(/^0+(?=\d)/, '')).sort().join(' ');
+    if (!hits.length && isMach) hits = list.filter(i => names(i).some(v => sig(v) === sig(raw)));
     return hits.length === 1 ? hits[0] : null;
   };
   const ACT_ALIAS = { ORING: ['Ganti O-Ring','Replace O-Ring'], TEFLON: ['Ganti Teflon','Replace Teflon'], CHECKLIST: ['Cek Mesin','AM Checklist'], BASIC: ['Basic Condition'] };
@@ -652,7 +656,7 @@
         return m ? `${m[3]}-${String(idMonths[m[2]]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}` : '';
       };
 
-      const drafts = [];
+      const drafts = [], unknown = new Set(), excluded = new Set();
       let foundPlanSheet = '';
       for (const sn of wb.SheetNames) {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
@@ -675,32 +679,27 @@
             if (sRow >= 0) break;
           }
           const skeys = Object.keys(sCols);
+          const pick = aipAct(document.getElementById('aipPlanAct')?.value);
           for (let r = sRow + 2; r < rows.length; r++) {
             const row = rows[r];
-            const cellTxt = `${row[0] || ''} ${row[1] || ''}`.toUpperCase();
-            const mm = aipFindMachine(cellTxt) || aipMatchMaster(row[1] || row[0], machs, ['code','name','aliases']);
-            if (!mm) continue;
-            skeys.forEach((sk, idx) => {
-              const sc = sCols[sk], ec = skeys[idx + 1] ? sCols[skeys[idx + 1]] : row.length;
-              const block = row.slice(sc, ec).map(x => String(x ?? '').trim());
-              const hasAm = block.some(x => /^AM(\b|\s|$)/i.test(x) || /\bADA AM\b/i.test(x));
-              if (hasAm) {
-                drafts.push({
-                  keep: true, plan_date: planDate, shift_code: sk,
-                  machine_raw: String(row[1] || row[0]), machine_code: mm.code, machine_name: mm.name,
-                  activity_id: '', activity_name: (block.join(' ').match(/O[- ]?RING|TEFLON|CHECKLIST|BASIC/i) || [''])[0].replace(/O[- ]?RING/i,'Ganti O-Ring').replace(/^TEFLON$/i,'Ganti Teflon'),
-                  suggested_pic: block[0] || '', notes: block.join(' ').trim(),
-                  needs_verify: true, verify_reason: 'Terdeteksi sel AM dari Planning — mohon pilih jenis kegiatan AM yang sesuai'
-                });
-              }
+            const raw = row.slice(0, 3).map(x => String(x).trim()).find(x => /[A-Z]{2}/i.test(x));
+            const mm = raw && aipMatchMaster(raw, machs, ['code','name','aliases']);
+            if (!mm) { if (raw && /\(L[A-Z]+\d+\)/i.test(raw)) unknown.add(raw); continue; }
+            skeys.forEach((sk, n) => {
+              const block = row.slice(sCols[sk], n + 1 < skeys.length ? sCols[skeys[n + 1]] : sCols[sk] + 6).map(x => String(x ?? '').trim());
+              const marked = block.some(x => /^AM\b|\bADA AM\b/i.test(x));
+              if (!marked && !(pick && block[1])) return;
+              if (!mm.activeAm || (pick?.code === 'ORING' && !mm.oringQty) || (pick?.code === 'TEFLON' && !mm.teflonQty)) { excluded.add(mm.name); return; }
+              drafts.push({ keep: true, plan_date: planDate, shift_code: sk, machine_raw: raw, machine_code: mm.code, activity_id: pick?.id || '', participation: pick && !pick.onlyScheduled ? true : marked && pick ? true : null, notes: block.filter(Boolean).join(' ') });
             });
           }
           continue;
         }
       }
       if (!foundPlanSheet || !drafts.length) {
-        return showToast('Tidak ada jadwal AM terbaca di Excel. Pastikan pakai Template atau sheet PLANNING dengan sel AM.', 'info');
+        return showToast('Tidak ada baris jadwal. Untuk planning produksi, pilih dulu kegiatan di bawah tombol upload dan pastikan mesinnya aktif di Master.', 'info');
       }
+      if (excluded.size || unknown.size) alert(`Tidak ditarik (nonaktif / nozzle 0): ${[...excluded].join(', ') || '-'}\nTidak cocok Master Mesin: ${[...unknown].join(', ') || '-'}`);
       AIP.drafts = drafts;
       AIP.drafts = AIP.drafts.map(aipPrepareDraft).map(d => { const r=aipDraftReasons(d); return {...d,needs_verify:r.length>0,verify_reason:r.join('; ')}; });
       AIP.draftSource = `Excel: ${f.name} (semua sheet dikenali)`;
