@@ -12,7 +12,8 @@
   const validGroup = s => ['A','B','C','NS'].includes(String(s||'').toUpperCase());
   const eligible = s => s && s.status==='Tervalidasi' && !s.needs_verify && validDate(s.plan_date) && validShift(s.shift_code) && validGroup(s.grup) && s.machine_code && s.activity_id &&
     (AIP.activities || []).some(a=>a.id===s.activity_id && a.active) &&
-    aipMachinesAll().some(m=>m.code===s.machine_code && m.activeAm!==false);
+    aipMachinesAll().some(m=>m.code===s.machine_code && m.activeAm===true) &&
+    typeof aipDraftReasons==='function' && aipDraftReasons({...s,participation:s.data?.participation ?? (s.source==='MANUAL' ? true : null)}).length===0;
   window.aipRunGenerator = async function(options = {}) {
     const automatic=options.automatic===true;
     if (running) return {created:0,skipped:0,errors:[]};
