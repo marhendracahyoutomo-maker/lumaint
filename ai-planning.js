@@ -314,6 +314,15 @@
     const dup = AIP.schedules.find(s => s.id !== row.id && s.status !== 'Cancelled' && s.plan_date === row.plan_date && s.shift_code === row.shift_code && s.machine_code === row.machine_code && s.activity_id === row.activity_id);
     if (dup && row.status !== 'Cancelled') throw new Error('Jadwal duplikat untuk mesin, kegiatan, tanggal dan shift.');
     if (!aipIsValidDate(row.plan_date) || !['S1','S2','S3'].includes(row.shift_code) || !['A','B','C','NS'].includes(String(row.grup||'').toUpperCase()) || !aipMachinesAll().some(m=>m.code===row.machine_code && m.activeAm!==false) || !AIP.activities.some(a=>a.id===row.activity_id && a.active)) throw new Error('Tanggal, shift, mesin atau kegiatan tidak valid.');
+    if (row.status !== 'Cancelled') {
+      const act = aipAct(row.activity_id), day = d => Date.parse(d + 'T00:00:00Z') / 864e5;
+      const others = AIP.schedules.filter(x => x.id !== row.id && x.status !== 'Cancelled' && x.machine_code === row.machine_code);
+      const period = act?.frequency === 'BIWEEKLY' ? 14 : act?.frequency === 'WEEKLY' ? 7 * (act.intervalValue || 1) : 0;
+      if (period && others.some(x => x.activity_id === row.activity_id && Math.abs(day(x.plan_date) - day(row.plan_date)) < period)) throw new Error(`${row.machine_name}: melanggar frekuensi ${period} hari`);
+      const rules = [['preventTeflonWithOring','TEFLON','ORING'],['preventRollingWithTeflon','ROLLING_MO','TEFLON'],['preventRollingWithOring','ROLLING_MO','ORING']];
+      const clash = others.find(x => x.plan_date === row.plan_date && (AIP.rules.antiConflictScope === 'SAME_DAY' || x.shift_code === row.shift_code) && rules.some(([k,a,b]) => { const c = aipAct(x.activity_id)?.code; return AIP.rules[k] && ((act?.code === a && c === b) || (act?.code === b && c === a)); }));
+      if (clash) throw new Error(`${row.machine_name}: bentrok dengan ${aipActName(clash.activity_id)}`);
+    }
     if (typeof sbClient !== 'undefined' && sbClient) {
       const { error } = await sbClient.from('am_schedules').upsert(row);
       if (error) throw new Error(error.code === '23505' ? `Jadwal duplikat (${row.plan_date} ${row.shift_code} ${row.machine_name})` : error.message);
@@ -503,19 +512,56 @@
   // Pencocokan hanya dengan identitas/alias eksplisit; angka tidak dicocokkan secara parsial.
   const aipNorm = v => String(v ?? '').toUpperCase().trim().replace(/[^A-Z0-9]/g, '');
   const aipAliases = v => Array.isArray(v) ? v : String(v || '').split(/[,;\n]/);
+  const aipMachNo = v => { const t = String(v ?? '').toUpperCase().replace(/M\s*\/\s*C|MACHINE|MESIN|\bMC/g, ' ').split(/[^A-Z0-9]+/).find(x => /^\d+$/.test(x)); return t ? Number(t) : null; };
   window.aipMatchMaster = (raw, list, fields) => {
     const key = aipNorm(raw); if (!key) return null;
-    const matches = list.filter(item => {
-      const native = fields.includes('code') ? (state.amConfig?.machines || []).find(m=>aipNorm(m.code)===aipNorm(item.code) || aipNorm(m.code)===aipNorm(item.name)) : null;
-      return fields.flatMap(f => f === 'aliases' ? aipAliases(item[f]) : [item[f]]).concat(aipAliases(native?.alias)).some(v => v && aipNorm(v) === key);
-    });
-    return matches.length === 1 ? matches[0] : null;
+    const isMach = fields.includes('code') && !fields.includes('id');
+    const names = item => {
+      const native = isMach ? (state.amConfig?.machines || []).find(m => [m.code, ...aipAliases(m.alias)].some(x => x && (aipNorm(x) === aipNorm(item.code) || aipNorm(x) === aipNorm(item.name)))) : null;
+      return [...fields.flatMap(f => f === 'aliases' ? aipAliases(item[f]) : [item[f]]), ...aipAliases(item.alias), native?.code, ...aipAliases(native?.alias)].filter(Boolean);
+    };
+    let hits = list.filter(i => names(i).some(v => aipNorm(v) === key));
+    // "21", "MC 21", "Machine 21": cocokkan nomor, hanya jika hasilnya tunggal
+    if (!hits.length && isMach && /^\s*(M\s*\/\s*C|MC|MACHINE|MESIN)?[\s.#-]*\d+\s*$/i.test(String(raw)))
+      hits = list.filter(i => names(i).some(v => aipMachNo(v) === aipMachNo(raw)));
+    return hits.length === 1 ? hits[0] : null;
   };
+  const ACT_ALIAS = { ORING: ['Ganti O-Ring','Replace O-Ring'], TEFLON: ['Ganti Teflon','Replace Teflon'], CHECKLIST: ['Cek Mesin','AM Checklist'], BASIC: ['Basic Condition'] };
+  const aipParticipation = v => {
+    if (v === true || v === false) return v;
+    const t = String(v ?? '').trim().toUpperCase();
+    return /^(TRUE|YES|YA|Y|OK|1|V|X|✓|✔|☑|IKUT)$/.test(t) ? true : /^(FALSE|NO|TIDAK|N|0|-|☐|✗|TIDAK IKUT)$/.test(t) ? false : null;
+  };
+  const aipDate = v => {
+    if (typeof v === 'number') return new Date(Math.round((Math.floor(v) - 25569) * 864e5)).toISOString().slice(0, 10);
+    const t = String(v ?? '').trim().toUpperCase();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const M = ['JAN','FEB','MAR','APR','ME','JUN','JUL','AG','SEP','O','NOV','DE'];
+    const m = t.match(/^(\d{1,2})[\s\/.-]+(\d{1,2}|[A-Z]+)[\s\/.-]+(\d{4})$/);
+    if (!m) return t;
+    const mo = /\d/.test(m[2]) ? Number(m[2]) : M.findIndex(x => m[2].startsWith(x)) + 1;
+    return `${m[3]}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  };
+  const aipShift = v => String(v ?? '').toUpperCase().replace(/SHIFT|\s/g, '').replace(/^([123])$/, 'S$1');
+  const HDR = { PLAN_DATE: ['PLANDATE','TANGGAL','TGL','DATE'], SHIFT: ['SHIFT','SHIFTCODE'], MACHINE: ['MACHINECODE','MACHINE','MESIN','NOMESIN','NAMAMESIN','MC'], ACT: ['ACTIVITYID','ACTIVITY','KEGIATAN','JENISKEGIATAN','PEKERJAAN'], IKUT: ['IKUT','KEIKUTSERTAAN','CEKLIS','CENTANG'], PIC: ['PIC','PELAKSANA'], NOTES: ['NOTES','KETERANGAN','CATATAN'] };
+  // Satu pembaca tabel untuk Excel, CSV dan Google Sheets
+  const aipTableDrafts = rows => {
+    const col = (r, k) => r.findIndex(c => HDR[k].includes(aipNorm(c)));
+    const h = rows.slice(0, 20).findIndex(r => col(r, 'MACHINE') >= 0 && col(r, 'ACT') >= 0);
+    if (h < 0) return null;
+    const idx = {}; Object.keys(HDR).forEach(k => idx[k] = col(rows[h], k));
+    return rows.slice(h + 1).map(r => {
+      const g = k => r[idx[k]] ?? '';
+      const mc = String(g('MACHINE')).trim(), act = String(g('ACT')).trim();
+      return (mc || act) ? { keep: true, plan_date: aipDate(g('PLAN_DATE')), shift_code: aipShift(g('SHIFT')), machine_raw: mc, activity_raw: act, participation: g('IKUT'), suggested_pic: String(g('PIC')), notes: String(g('NOTES')) } : null;
+    }).filter(Boolean);
+  };
+  const aipFinishDrafts = list => list.map(aipPrepareDraft).map(d => { const r = aipDraftReasons(d); return { ...d, needs_verify: r.length > 0, verify_reason: r.join('; ') }; });
   window.aipPrepareDraft = (d) => {
-    const m = aipMatchMaster(d.machine_code || d.machine_raw, aipMachinesAll(), ['code','name','aliases']);
-    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, AIP.activities.filter(x=>x.active), ['id','code','name','aliases']);
+    const m = aipMatchMaster(d.machine_raw || d.machine_code, aipMachinesAll(), ['code','name','aliases']);
+    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, AIP.activities.filter(x=>x.active).map(x=>({...x, aliases:[...aipAliases(x.aliases), ...(ACT_ALIAS[x.code]||[])]})), ['id','code','name','aliases']);
     const flag = d.participation ?? d.ikut_kegiatan ?? d.included;
-    const participation = flag === true || /^(TRUE|YES|YA|OK|1|✓|✔|X)$/i.test(String(flag).trim()) ? true : flag === false || /^(FALSE|NO|TIDAK|0)$/i.test(String(flag).trim()) ? false : null;
+    const participation = aipParticipation(flag);
     return {...d, machine_code:m?.code || '', machine_name:m?.name || d.machine_raw || '', activity_id:a?.id || '', activity_name:a?.name || d.activity_raw || d.activity_name || '', participation};
   };
   window.aipDraftReasons = d => {
@@ -586,15 +632,9 @@
       const res = await fetch(url);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const rows = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(aipParseCsvLine);
-      const hdr = rows.shift().map(x=>x.toUpperCase());
-      if (!['PLAN_DATE','MACHINE_CODE','ACTIVITY_ID'].every(k=>hdr.includes(k))) throw new Error('Header wajib: PLAN_DATE, MACHINE_CODE, ACTIVITY_ID');
-      AIP.drafts = rows.map(r=>{
-        const get=k=>r[hdr.indexOf(k)]||'';
-        const mm=aipMachinesAll().find(m=>m.code.toUpperCase()===get('MACHINE_CODE').toUpperCase());
-        const aa=AIP.activities.find(a=>a.id.toUpperCase()===get('ACTIVITY_ID').toUpperCase());
-        const shift=(get('SHIFT_CODE')||get('SHIFT')).toUpperCase();
-        return {keep:true,plan_date:get('PLAN_DATE'),shift_code:shift,machine_raw:get('MACHINE_CODE'),machine_code:mm?.code||'',machine_name:mm?.name||'',activity_id:aa?.id||'',activity_name:aa?.name||'',suggested_pic:get('PIC'),notes:get('NOTES'),needs_verify:!mm||!aa||!/^\d{4}-\d{2}-\d{2}$/.test(get('PLAN_DATE'))||!['S1','S2','S3'].includes(shift)};
-      });
+      const list = aipTableDrafts(rows);
+      if (!list) throw new Error('Header kolom mesin dan kegiatan tidak ditemukan');
+      AIP.drafts = aipFinishDrafts(list);
       AIP.draftSource='Google Sheets'; renderCurrentView();
     } catch(err){showToast('Gagal tarik Google Sheets: '+err.message,'error');}
   };
@@ -617,25 +657,8 @@
       for (const sn of wb.SheetNames) {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
         const top = rows.slice(0, 15).map(r => r.join(' ')).join(' ').toUpperCase();
-        // Dukung format Template Sederhana (PLAN_DATE, SHIFT, MACHINE_CODE, ACTIVITY_ID)
-        if (top.includes('MACHINE_CODE') && top.includes('ACTIVITY_ID')) {
-          foundPlanSheet = sn;
-          const hdr = rows[0].map(x => String(x || '').trim().toUpperCase());
-          rows.slice(1).forEach(r => {
-            const get = k => String(r[hdr.indexOf(k)] ?? '').trim();
-            const mc = get('MACHINE_CODE'), act = get('ACTIVITY_ID'), rawDate = r[hdr.indexOf('PLAN_DATE')], pd = typeof rawDate === 'number' ? XLSX.SSF.format('yyyy-mm-dd', rawDate) : get('PLAN_DATE'), sh = (get('SHIFT') || get('SHIFT_CODE')).toUpperCase().replace(/SHIFT\s*/, 'S');
-            if (!mc && !act) return;
-            const mm = machs.find(x => x.code.toUpperCase() === mc.toUpperCase());
-            const aa = AIP.activities.find(x => x.id.toUpperCase() === act.toUpperCase());
-            const reasons = [];
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(pd)) reasons.push('Format tanggal harus YYYY-MM-DD');
-            if (!['S1','S2','S3'].includes(sh.toUpperCase())) reasons.push('Shift harus S1/S2/S3');
-            if (!mm) reasons.push('Kode mesin tidak ada di Master');
-            if (!aa) reasons.push('ID kegiatan tidak ada di Master');
-            drafts.push({ keep: true, plan_date: pd, shift_code: sh.toUpperCase(), machine_raw: mc, machine_code: mm?.code || '', machine_name: mm?.name || mc, activity_id: aa?.id || '', activity_name: aa?.name || act, notes: get('NOTES') || get('KETERANGAN'), suggested_pic: get('PIC'), participation: get('STATUS') || get('KEIKUTSERTAAN') || get('IKUT'), needs_verify: reasons.length > 0, verify_reason: reasons.join('; ') });
-          });
-          continue;
-        }
+        const table = aipTableDrafts(rows);
+        if (table) { foundPlanSheet = sn; drafts.push(...table); continue; }
         // Dukung format Planning Pabrik MIM/LIQ2/GEN/FRM033 (hanya tarik sel bertuliskan AM atau KETERANGAN AM!)
         if (top.includes('SHIFT 1') && (top.includes('REGU') || top.includes('MESIN'))) {
           foundPlanSheet = sn;
@@ -655,7 +678,7 @@
           for (let r = sRow + 2; r < rows.length; r++) {
             const row = rows[r];
             const cellTxt = `${row[0] || ''} ${row[1] || ''}`.toUpperCase();
-            const mm = aipFindMachine(cellTxt);
+            const mm = aipFindMachine(cellTxt) || aipMatchMaster(row[1] || row[0], machs, ['code','name','aliases']);
             if (!mm) continue;
             skeys.forEach((sk, idx) => {
               const sc = sCols[sk], ec = skeys[idx + 1] ? sCols[skeys[idx + 1]] : row.length;
@@ -665,7 +688,7 @@
                 drafts.push({
                   keep: true, plan_date: planDate, shift_code: sk,
                   machine_raw: String(row[1] || row[0]), machine_code: mm.code, machine_name: mm.name,
-                  activity_id: '', activity_name: 'AM (Pilih jenis kegiatan)',
+                  activity_id: '', activity_name: (block.join(' ').match(/O[- ]?RING|TEFLON|CHECKLIST|BASIC/i) || [''])[0].replace(/O[- ]?RING/i,'Ganti O-Ring').replace(/^TEFLON$/i,'Ganti Teflon'),
                   suggested_pic: block[0] || '', notes: block.join(' ').trim(),
                   needs_verify: true, verify_reason: 'Terdeteksi sel AM dari Planning — mohon pilih jenis kegiatan AM yang sesuai'
                 });
@@ -705,7 +728,7 @@
           activity_id: d.activity_id, source: AIP.draftSource.includes('AI') ? 'IMAGE_AI' : AIP.draftSource === 'Google Sheets' ? 'GSHEET' : 'EXCEL',
           status: 'Menunggu Validasi',
           needs_verify: true, verify_note: d.verify_reason || 'Menunggu validasi Admin',
-          suggested_pic: d.suggested_pic || '', notes: d.notes || '', data: {participation:d.participation, nozzle_qty: aipAct(d.activity_id)?.code === 'ORING' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.oringQty : aipAct(d.activity_id)?.code === 'TEFLON' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.teflonQty : null}
+          suggested_pic: d.suggested_pic || '', notes: d.notes || '', data: {participation:d.participation, nozzle_qty: !AIP.machineMeta.length ? null : aipAct(d.activity_id)?.code === 'ORING' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.oringQty : aipAct(d.activity_id)?.code === 'TEFLON' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.teflonQty : null}
         });
         await aipAudit('CREATE', 'SCHEDULE', rec.id, `Jadwal ${rec.machine_name} (${rec.plan_date} ${rec.shift_code})`);
         saved++; handled.add(d);
@@ -986,6 +1009,7 @@
     e.preventDefault();
     if (!AIP.machineMeta.length) AIP.machineMeta = aipMachinesAll();
     const rec = {
+      ...(idx >= 0 ? AIP.machineMeta[idx] : {}),
       code: document.getElementById('mmCode').value.trim(),
       name: document.getElementById('mmName').value.trim(),
       jenis: document.getElementById('mmJenis').value.trim().toUpperCase(),

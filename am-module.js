@@ -1259,7 +1259,7 @@
     }
     const d = { planDate:s.plan_date, shiftCode:s.shift_code, grup:s.grup, machineName:machine.code,
       amType:act.id, typeLabel:act.label, targetRole:s.target_role === 'OP' ? 'OP' : (s.target_role || act.defaultTargetRole),
-      activeNozzles:machine.activeNozzles, suggestedMo:s.suggested_pic || '', detail:s.notes || '' };
+      activeNozzles:Number(s.data?.nozzle_qty) || machine.activeNozzles, suggestedMo:s.suggested_pic || '', detail:s.notes || '' };
     const t = createTicketObject(d, 'AI Planning');
     t.id = stableId;
     t.scheduleId = s.id; t.planningActivityId = s.activity_id;
