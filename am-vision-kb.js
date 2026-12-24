@@ -1,11 +1,8 @@
 // =========================================================================
-// LUMAINT — PLUGIN AI VISION, KNOWLEDGE BASE & VALIDASI MESIN (TARIK PLANNING)
+// LUMAINT — PLUGIN AI VISION MULTI-PROVIDER, KNOWLEDGE BASE & VALIDASI MESIN
 // File: am-vision-kb.js (Dipasang tepat setelah am-module.js)
-// Perbaikan:
-// - Mesin dengan baris kosong / tidak beroperasi diabaikan total (tidak dibuat tiket)
-// - Validasi keras mencocokkan Kelompok Mesin (O-Ring Shiftly, Teflon 2 Mgg, dll)
-//   serta Hari/Aturan Generator Aktif (tidak hanya mengandalkan jawaban AI)
-// - Tidak mengubah database, Abnormality, EWO, RBAC, atau fitur lain
+// Mendukung: OpenRouter (Claude/GPT/Qwen-VL), OpenAI, Anthropic, & Gemini (Auto-Fallback)
+// Batasan Aman: Tidak mengubah skema DB, Abnormality, EWO, RBAC, atau fitur lain.
 // =========================================================================
 (function () {
   if (typeof state === 'undefined' || typeof window.amUi === 'undefined') {
@@ -45,9 +42,43 @@
       '3. Mesin: APL4S 23 8L | Kegiatan: AM Terjadwal (Keterangan Planning) | Deskripsi: Pelaksanaan AM terjadwal 1 jam sesuai instruksi planning pada APL4S 23 8L. Verifikasi kondisi standar dan dokumentasi Before/After.'
   };
 
+  const PROVIDER_PRESETS = {
+    openrouter: {
+      label: 'OpenRouter (Claude / GPT / Qwen-VL — 1 API Key)',
+      defaultModel: 'anthropic/claude-3.7-sonnet',
+      placeholderKey: 'sk-or-v1-...',
+      models: [
+        'anthropic/claude-3.7-sonnet',
+        'anthropic/claude-sonnet-4',
+        'openai/gpt-4o',
+        'qwen/qwen2.5-vl-72b-instruct',
+        'google/gemini-2.5-pro'
+      ]
+    },
+    openai: {
+      label: 'OpenAI Direct (GPT-4o / GPT-4.1)',
+      defaultModel: 'gpt-4o',
+      placeholderKey: 'sk-proj-...',
+      models: ['gpt-4o', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o-mini']
+    },
+    anthropic: {
+      label: 'Anthropic Direct (Claude Sonnet)',
+      defaultModel: 'claude-sonnet-4-20250514',
+      placeholderKey: 'sk-ant-api03-...',
+      models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest']
+    },
+    gemini: {
+      label: 'Google Gemini (Auto-Fallback Anti-503)',
+      defaultModel: 'gemini-2.5-pro',
+      placeholderKey: 'AIzaSy...',
+      models: ['gemini-2.5-pro', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
+    }
+  };
+
   const DEFAULT_VISION_CFG = {
+    provider: 'gemini',
     apiKey: '',
-    model: 'gemini-flash-latest'
+    model: 'gemini-2.5-pro'
   };
 
   function ensureKbAndVisionConfig() {
@@ -59,6 +90,8 @@
     }
     if (!state.amConfig.aiVisionCfg || typeof state.amConfig.aiVisionCfg !== 'object') {
       state.amConfig.aiVisionCfg = { ...DEFAULT_VISION_CFG };
+    } else {
+      state.amConfig.aiVisionCfg = { ...DEFAULT_VISION_CFG, ...state.amConfig.aiVisionCfg };
     }
     if (!Array.isArray(state.amConfig.planningSelectedMachines)) {
       state.amConfig.planningSelectedMachines = (state.amConfig.machines || []).map(m => m.code);
@@ -106,21 +139,18 @@
     return Math.max(0, Math.floor(diffDays / 7));
   }
 
-  // Validasi apakah jenis kegiatan memang diizinkan untuk mesin & tanggal tersebut sesuai setting Admin
   function isActivityAllowedForMachineAndDate(mCfg, actId, dateStr, shiftCode, isFromKeterangan = false) {
     if (!mCfg || !actId) return false;
     const rules = (state.amConfig.generatorRules || []).filter(r => r.enabled && r.activityId === actId);
 
-    // 1. Cek kecocokan Kelompok Mesin (checkbox di Setting Nozzle & Siklus Mesin)
     if (actId === 'ORING_SHIFTLY' && !mCfg.oringShiftly) return false;
     if (actId === 'ROLLING_MINGGUAN' && !mCfg.oringWeeklyMo) return false;
     if (actId === 'TEFLON_2MINGGUAN' && !mCfg.teflon2Weekly && !isFromKeterangan) return false;
     if (actId === 'BASIC_CONDITION' && !mCfg.basicInspection && !isFromKeterangan) return false;
 
-    // 2. Jika ada aturan di Parameter Generator yang mengatur kegiatan ini, patuhi status aktif, shift & harinya
     const allRulesForAct = (state.amConfig.generatorRules || []).filter(r => r.activityId === actId);
     if (allRulesForAct.length > 0 && !isFromKeterangan) {
-      if (rules.length === 0) return false; // Aturan kegiatan ini dimatikan (tidak dicentang) oleh Admin
+      if (rules.length === 0) return false;
 
       const dt = new Date((dateStr || window.amUi.planDate) + 'T08:00:00');
       const dow = dt.getDay();
@@ -129,19 +159,11 @@
 
       const matchedAnyRule = rules.some(r => {
         if (Array.isArray(r.shifts) && r.shifts.length && shiftCode && !r.shifts.includes(shiftCode)) return false;
-        if (r.freqType === 'WEEKLY') {
-          return (r.daysOfWeek || [1]).includes(dow);
-        }
-        if (r.freqType === 'BIWEEKLY') {
-          return (wkIdx % 2 === 1) && (r.daysOfWeek || [1]).includes(dow);
-        }
-        if (r.freqType === 'MONTHLY_DATES') {
-          return (r.datesOfMonth || []).map(Number).includes(dom);
-        }
-        if (r.freqType === 'DAILY') {
-          return !r.daysOfWeek?.length || r.daysOfWeek.includes(dow);
-        }
-        return true; // PLAN_RUNNING_SHIFT / PLAN_PREP_NEXT / PLAN_KETERANGAN
+        if (r.freqType === 'WEEKLY') return (r.daysOfWeek || [1]).includes(dow);
+        if (r.freqType === 'BIWEEKLY') return (wkIdx % 2 === 1) && (r.daysOfWeek || [1]).includes(dow);
+        if (r.freqType === 'MONTHLY_DATES') return (r.datesOfMonth || []).map(Number).includes(dom);
+        if (r.freqType === 'DAILY') return !r.daysOfWeek?.length || r.daysOfWeek.includes(dow);
+        return true;
       });
       if (!matchedAnyRule) return false;
     }
@@ -214,12 +236,33 @@
   };
 
   // =========================================================================
-  // 2. MODAL KNOWLEDGE BASE & PENGATURAN AI VISION (ADMIN)
+  // 2. MODAL KNOWLEDGE BASE & MULTI-PROVIDER AI VISION (ADMIN)
   // =========================================================================
+  window.amOnProviderChange = function (prov) {
+    const preset = PROVIDER_PRESETS[prov] || PROVIDER_PRESETS.gemini;
+    const keyEl = document.getElementById('kbApiKey');
+    const modEl = document.getElementById('kbModel');
+    const dlEl = document.getElementById('kbModelList');
+    const btnChk = document.getElementById('kbBtnCheckGemini');
+    if (keyEl) keyEl.placeholder = preset.placeholderKey;
+    if (modEl) {
+      modEl.value = preset.defaultModel;
+      modEl.placeholder = preset.defaultModel;
+    }
+    if (dlEl) {
+      dlEl.innerHTML = preset.models.map(m => `<option value="${m}"></option>`).join('');
+    }
+    if (btnChk) {
+      btnChk.classList.toggle('hidden', prov !== 'gemini');
+    }
+  };
+
   window.amOpenKbModal = function () {
     ensureKbAndVisionConfig();
     const kb = state.amConfig.knowledgeBase;
     const vc = state.amConfig.aiVisionCfg;
+    const prov = PROVIDER_PRESETS[vc.provider] ? vc.provider : 'gemini';
+    const preset = PROVIDER_PRESETS[prov];
     const masterList = (state.amConfig.machines || [])
       .map(m => `${m.code} (Alias: ${(m.alias || []).join(', ')} | ${m.activeNozzles || 0} Nozzle)`)
       .join('\n');
@@ -229,32 +272,39 @@
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white sticky top-0 z-10 flex justify-between items-center text-xs font-bold">
-        <span>Knowledge Base &amp; AI Vision — Tarik Planning</span>
+        <span>Knowledge Base &amp; AI Vision Multi-Provider</span>
         <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amSaveKbModal(event)" class="p-4 space-y-3.5 text-xs">
-        <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-3 space-y-2">
-          <div class="font-bold text-brand uppercase text-[11px]">Pengaturan AI Vision (Gemini API)</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div class="sm:col-span-2">
-              <label class="font-semibold block mb-1">Gemini API Key (untuk membaca gambar/screenshot planning)</label>
-              <input id="kbApiKey" type="password" value="${escapeAttr(vc.apiKey || '')}" placeholder="AIzaSy..." class="sap-input px-2.5 py-1.5 font-mono" />
+        <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-3 space-y-2.5">
+          <div class="font-bold text-brand uppercase text-[11px]">Pengaturan Provider AI Vision</div>
+
+          <div>
+            <label class="font-semibold block mb-1">Pilih Provider AI</label>
+            <select id="kbProvider" onchange="amOnProviderChange(this.value)" class="sap-input px-2.5 py-2 font-bold text-xs">
+              ${Object.entries(PROVIDER_PRESETS).map(([k, v]) => `
+                <option value="${k}" ${k === prov ? 'selected' : ''}>${escapeHtml(v.label)}</option>
+              `).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="font-semibold block mb-1">API Key Provider *</label>
+              <input id="kbApiKey" type="password" value="${escapeAttr(vc.apiKey || '')}" placeholder="${escapeAttr(preset.placeholderKey)}" class="sap-input px-2.5 py-1.5 font-mono" />
             </div>
             <div>
-              <label class="font-semibold block mb-1">Model Vision</label>
-              <input id="kbModel" type="text" list="kbModelList" value="${escapeAttr(vc.model || 'gemini-flash-latest')}" placeholder="gemini-flash-latest" class="sap-input px-2.5 py-1.5 font-mono text-xs" />
+              <label class="font-semibold block mb-1">Nama Model Vision</label>
+              <input id="kbModel" type="text" list="kbModelList" value="${escapeAttr(vc.model || preset.defaultModel)}" placeholder="${escapeAttr(preset.defaultModel)}" class="sap-input px-2.5 py-1.5 font-mono text-xs" />
               <datalist id="kbModelList">
-                <option value="gemini-flash-latest"></option>
-                <option value="gemini-2.5-flash-lite"></option>
-                <option value="gemini-2.5-pro"></option>
-                <option value="gemini-2.0-flash"></option>
+                ${preset.models.map(m => `<option value="${m}"></option>`).join('')}
               </datalist>
-              <button type="button" onclick="amCheckVisionModels()" class="mt-1.5 px-2.5 py-1 rounded bg-white border border-[#0A6ED1] text-brand text-[10px] font-bold">
+              <button id="kbBtnCheckGemini" type="button" onclick="amCheckVisionModels()" class="${prov === 'gemini' ? '' : 'hidden'} mt-1.5 px-2.5 py-1 rounded bg-white border border-[#0A6ED1] text-brand text-[10px] font-bold">
                 ↻ Cek Model Aktif API Key
               </button>
             </div>
           </div>
-          <div class="text-[10px] text-[#556B82]">API Key hanya dipakai saat Admin mengunggah file gambar (JPG/PNG/WEBP) pada fitur Tarik Planning.</div>
+          <div class="text-[10px] text-[#556B82]">Tips: Pakai <strong>OpenRouter</strong> agar 1 API Key bisa langsung memilih <code>anthropic/claude-3.7-sonnet</code>, <code>openai/gpt-4o</code>, atau <code>qwen/qwen2.5-vl-72b-instruct</code> tanpa kena 503.</div>
         </div>
 
         <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-1">
@@ -294,9 +344,12 @@
   window.amSaveKbModal = async function (e) {
     e.preventDefault();
     ensureKbAndVisionConfig();
+    const prov = document.getElementById('kbProvider')?.value || 'gemini';
+    const defMod = PROVIDER_PRESETS[prov]?.defaultModel || 'gemini-2.5-pro';
     state.amConfig.aiVisionCfg = {
+      provider: prov,
       apiKey: document.getElementById('kbApiKey').value.trim(),
-      model: document.getElementById('kbModel').value.trim() || 'gemini-flash-latest'
+      model: document.getElementById('kbModel').value.trim() || defMod
     };
     state.amConfig.knowledgeBase = {
       sopMaintenance: document.getElementById('kbSop').value.trim(),
@@ -308,7 +361,7 @@
     document.getElementById('actionModalContent').className =
       'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
     closeActionModal();
-    showToast('Knowledge Base & Pengaturan AI Vision disimpan!');
+    showToast(`Pengaturan AI Vision (${prov.toUpperCase()} • ${state.amConfig.aiVisionCfg.model}) disimpan!`);
   };
 
   window.amCheckVisionModels = async function () {
@@ -324,17 +377,17 @@
       if (!usable.length) return showToast('Tidak ada model generateContent yang ditemukan.', 'error');
       const dl = document.getElementById('kbModelList');
       if (dl) dl.innerHTML = usable.map(n => `<option value="${n}"></option>`).join('');
-      const flash = usable.find(n => /flash/i.test(n) && !/image|tts|audio/i.test(n)) || usable[0];
+      const best = usable.find(n => /2\.5-pro/i.test(n)) || usable.find(n => /flash/i.test(n) && !/image|tts|audio/i.test(n)) || usable[0];
       const inp = document.getElementById('kbModel');
-      if (inp) inp.value = flash;
-      showToast(`Model aktif ditemukan: ${flash} (klik Simpan)`);
+      if (inp) inp.value = best;
+      showToast(`Model aktif ditemukan: ${best} (klik Simpan)`);
     } catch (err) {
       showToast('Gagal cek model: ' + (err.message || err), 'error');
     }
   };
 
   // =========================================================================
-  // 3. AI VISION EXTRACTOR (GAMBAR / SCREENSHOT PLANNING)
+  // 3. AI VISION MULTI-PROVIDER CALLER (OPENROUTER / OPENAI / ANTHROPIC / GEMINI)
   // =========================================================================
   function fileToBase64Raw(file) {
     return new Promise((resolve, reject) => {
@@ -342,17 +395,172 @@
       r.onload = () => {
         const res = String(r.result || '');
         const parts = res.split(',');
-        resolve({ mimeType: file.type || 'image/jpeg', data: parts[1] || '' });
+        resolve({ dataUrl: res, mimeType: file.type || 'image/jpeg', data: parts[1] || '' });
       };
       r.onerror = reject;
       r.readAsDataURL(file);
     });
   }
 
+  function extractJsonSafe(rawText) {
+    const cleaned = String(rawText || '').replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      const m = cleaned.match(/\{[\s\S]*\}/);
+      if (m) return JSON.parse(m[0]);
+      throw new Error('Respons AI bukan format JSON yang valid.');
+    }
+  }
+
+  async function callVisionProvider(provider, apiKey, model, prompt, imgObj) {
+    // 1. OPENROUTER (Claude / GPT / Qwen-VL / Gemini)
+    if (provider === 'openrouter') {
+      const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          'HTTP-Referer': location.origin || 'https://lumaint.app',
+          'X-Title': 'LUMAINT Maintenance App'
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imgObj.dataUrl } }
+            ]
+          }]
+        })
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`OpenRouter (${model} - ${resp.status}): ${errTxt.slice(0, 140)}`);
+      }
+      const j = await resp.json();
+      return j?.choices?.[0]?.message?.content || '{}';
+    }
+
+    // 2. OPENAI DIRECT (GPT-4o / GPT-4.1)
+    if (provider === 'openai') {
+      const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imgObj.dataUrl, detail: 'high' } }
+            ]
+          }]
+        })
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`OpenAI (${model} - ${resp.status}): ${errTxt.slice(0, 140)}`);
+      }
+      const j = await resp.json();
+      return j?.choices?.[0]?.message?.content || '{}';
+    }
+
+    // 3. ANTHROPIC DIRECT (Claude Sonnet)
+    if (provider === 'anthropic') {
+      const resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 2048,
+          temperature: 0.1,
+          messages: [{
+            role: 'user',
+            content: [
+              {
+                type: 'image',
+                source: { type: 'base64', media_type: imgObj.mimeType, data: imgObj.data }
+              },
+              { type: 'text', text: prompt }
+            ]
+          }]
+        })
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`Anthropic (${model} - ${resp.status}): ${errTxt.slice(0, 140)}`);
+      }
+      const j = await resp.json();
+      return j?.content?.[0]?.text || '{}';
+    }
+
+    // 4. GOOGLE GEMINI + AUTO-FALLBACK ANTI-503
+    const candidateModels = [...new Set([
+      model,
+      'gemini-2.5-pro',
+      'gemini-flash-latest',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash'
+    ].filter(Boolean))];
+
+    const reqBody = JSON.stringify({
+      contents: [{
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: imgObj.mimeType, data: imgObj.data } }
+        ]
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json'
+      }
+    });
+
+    let lastErr = '';
+    for (let i = 0; i < candidateModels.length; i++) {
+      const tryModel = candidateModels[i];
+      if (i > 0) showToast(`Server sibuk, otomatis beralih ke ${tryModel}...`, 'info');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tryModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: reqBody
+      });
+      if (resp.ok) {
+        const j = await resp.json();
+        return j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      }
+      const errTxt = await resp.text();
+      lastErr = `Gemini (${tryModel} - ${resp.status}): ${errTxt.slice(0, 120)}`;
+      if ([503, 429, 404].includes(resp.status)) {
+        await new Promise(r => setTimeout(r, 1200));
+        continue;
+      }
+      throw new Error(lastErr);
+    }
+    throw new Error(lastErr || 'Semua model Gemini sedang sibuk. Coba lagi sebentar atau beralih ke OpenRouter.');
+  }
+
   async function extractPlanningFromImageWithVision(file) {
     ensureKbAndVisionConfig();
-    const apiKey = (state.amConfig.aiVisionCfg?.apiKey || '').trim();
-    const model = (state.amConfig.aiVisionCfg?.model || 'gemini-flash-latest').trim();
+    const vc = state.amConfig.aiVisionCfg || DEFAULT_VISION_CFG;
+    const provider = PROVIDER_PRESETS[vc.provider] ? vc.provider : 'gemini';
+    const apiKey = (vc.apiKey || '').trim();
+    const model = (vc.model || PROVIDER_PRESETS[provider].defaultModel).trim();
+
     if (!apiKey) {
       amOpenKbModal();
       throw new Error('API Key AI Vision belum diisi. Silakan isi di modal Knowledge Base & AI Vision.');
@@ -393,7 +601,7 @@
       `[KAMUS ISTILAH]\n${kb.glossary}\n\n` +
       `[CONTOH TIKET BENAR]\n${kb.exampleTickets}\n\n` +
       `[DAFTAR KODE KEGIATAN AM]\n${actList}\n\n` +
-      `Keluarkan HANYA JSON valid dengan format:\n` +
+      `Keluarkan HANYA JSON valid tanpa teks tambahan:\n` +
       `{\n` +
       `  "planDate": "YYYY-MM-DD (tanggal planning, abaikan Tgl.Berlaku SOP)",\n` +
       `  "items": [\n` +
@@ -412,35 +620,10 @@
       `  ]\n` +
       `}`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: imgObj.mimeType, data: imgObj.data } }
-          ]
-        }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
-
-    if (!resp.ok) {
-      const errTxt = await resp.text();
-      throw new Error(`API Vision error (${resp.status}): ${errTxt.slice(0, 140)}`);
-    }
-
-    const json = await resp.json();
-    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const parsed = JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+    const rawText = await callVisionProvider(provider, apiKey, model, prompt, imgObj);
+    const parsed = extractJsonSafe(rawText);
     const items = Array.isArray(parsed.items) ? parsed.items : [];
 
-    // Filter keras: buang item kosong / tidak beroperasi / tanpa activityId valid
     const validRawItems = items.filter(it => {
       if (it.hasScheduledActivity === false) return false;
       const noteLow = String(it.confirmationNote || '').toLowerCase();
@@ -483,10 +666,9 @@
       };
     });
 
-    // Validasi keras: hanya mesin tercentang + cocok kelompok mesin & hari/aturan generator aktif
     const filtered = filterTicketsByCheckedMachines(mapped, true);
     return {
-      sourceFileName: `AI Vision: ${file.name}`,
+      sourceFileName: `AI Vision (${provider.toUpperCase()}): ${file.name}`,
       planDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.planDate || '') ? parsed.planDate : window.amUi.planDate,
       keteranganNotes: [],
       tickets: filtered
@@ -506,7 +688,8 @@
     const isImage = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
 
     if (isImage) {
-      showToast(`AI Vision sedang membaca ${file.name}...`, 'info');
+      const prov = (state.amConfig.aiVisionCfg?.provider || 'gemini').toUpperCase();
+      showToast(`AI Vision (${prov}) sedang membaca ${file.name}...`, 'info');
       try {
         const res = await extractPlanningFromImageWithVision(file);
         window.amUi.parsedPreview = res;
