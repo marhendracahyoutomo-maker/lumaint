@@ -1,7 +1,11 @@
 // =========================================================================
 // LUMAINT — PLUGIN AI VISION, KNOWLEDGE BASE & VALIDASI MESIN (TARIK PLANNING)
 // File: am-vision-kb.js (Dipasang tepat setelah am-module.js)
-// Batasan Aman: Tidak mengubah skema DB, Abnormality, EWO, RBAC, atau alur lama.
+// Perbaikan:
+// - Mesin dengan baris kosong / tidak beroperasi diabaikan total (tidak dibuat tiket)
+// - Validasi keras mencocokkan Kelompok Mesin (O-Ring Shiftly, Teflon 2 Mgg, dll)
+//   serta Hari/Aturan Generator Aktif (tidak hanya mengandalkan jawaban AI)
+// - Tidak mengubah database, Abnormality, EWO, RBAC, atau fitur lain
 // =========================================================================
 (function () {
   if (typeof state === 'undefined' || typeof window.amUi === 'undefined') {
@@ -11,14 +15,14 @@
 
   const DEFAULT_KB = {
     sopMaintenance:
-      '- AM O-Ring Nozzle (Shiftly): Periksa dan ganti O-Ring pada seluruh nozzle aktif mesin yang beroperasi pada shift tersebut.\n' +
-      '- Penggantian Teflon (2 Mingguan): Ganti teflon jaw depan/belakang, periksa silicone pad, dan tes hasil sealing.\n' +
-      '- Basic Condition (CLIT): Clean, Lubricate, Inspect, Tighten pada 8 bagian standar mesin.\n' +
+      '- AM O-Ring Nozzle (Shiftly): Periksa dan ganti O-Ring pada seluruh nozzle aktif mesin yang beroperasi pada shift tersebut. Hanya dibuat jika mesin benar-benar tertulis jalan di kolom Shift 1/2/3.\n' +
+      '- Penggantian Teflon (2 Mingguan): Ganti teflon jaw depan/belakang, periksa silicone pad, dan tes hasil sealing. HANYA diturunkan pada Hari Sabtu minggu ke-2 siklus 2 mingguan, kecuali tertulis eksplisit di kolom Keterangan.\n' +
+      '- Basic Condition (CLIT): Clean, Lubricate, Inspect, Tighten pada 8 bagian standar mesin. Hanya dibuat jika diperintahkan secara eksplisit.\n' +
       '- Persiapan Mesin: Flushing jalur, cek nozzle/clamp, setting guide & parameter HMI sebelum shift berikutnya berjalan.',
     ticketStandard:
       '- Format deskripsi singkat, teknis, dan langsung ke inti pekerjaan.\n' +
       '- Jangan menempelkan teks mentah tabel seperti jumlah MP, TRG, atau nomor PO ke dalam deskripsi tiket.\n' +
-      '- Contoh baik: "[Shift 1] Penggantian O-Ring Nozzle pada AR60PM2 18. Periksa kebocoran & pastikan seluruh nozzle aktif terdokumentasi Before/After."',
+      '- Contoh baik: "Pelaksanaan pemeriksaan dan penggantian O-Ring Nozzle pada mesin AR60PM2 18 (Shift 1). Pastikan seluruh nozzle aktif terpasang rapat dan terdokumentasi Before/After."',
     glossary:
       'AM = Autonomous Maintenance\n' +
       'S1 = Shift 1 (06:00 - 14:00)\n' +
@@ -57,52 +61,110 @@
       state.amConfig.aiVisionCfg = { ...DEFAULT_VISION_CFG };
     }
     if (!Array.isArray(state.amConfig.planningSelectedMachines)) {
-      // Default awal: semua mesin terdaftar aktif, admin bisa langsung mencentang mesin tertentu saja
       state.amConfig.planningSelectedMachines = (state.amConfig.machines || []).map(m => m.code);
     }
   }
   ensureKbAndVisionConfig();
 
-  // State UI khusus filter validasi mesin & info item yang diabaikan
   window.amVisionState = {
     lastExcludedCount: 0,
     lastExcludedMachines: []
   };
 
   // =========================================================================
-  // 1. VALIDASI MESIN KETAT (BERDASARKAN ID / KODE MESIN YANG DICENTANG ADMIN)
+  // 1. VALIDASI MESIN, KELOMPOK MESIN & ATURAN GENERATOR AKTIF
   // =========================================================================
   function getSelectedMachineCodesSet() {
     ensureKbAndVisionConfig();
     return new Set((state.amConfig.planningSelectedMachines || []).map(c => String(c).toUpperCase().trim()));
   }
 
-  function resolveMachineCodeExact(rawName) {
+  function resolveMachineConfigExact(rawName) {
     const up = String(rawName || '').toUpperCase().trim();
-    if (!up) return '';
+    if (!up) return null;
     const machines = state.amConfig?.machines || [];
     for (const m of machines) {
-      if (m.code.toUpperCase() === up) return m.code;
-      if (up.includes(m.code.toUpperCase())) return m.code;
+      if (m.code.toUpperCase() === up) return m;
+      if (up.includes(m.code.toUpperCase())) return m;
       if (Array.isArray(m.alias) && m.alias.some(al => al && up.includes(String(al).toUpperCase()))) {
-        return m.code;
+        return m;
       }
     }
-    return '';
+    return null;
   }
 
-  function filterTicketsByCheckedMachines(tickets) {
+  function getWeekIdxFromAnchor(dateStr) {
+    const target = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+    const anchor = new Date((state.amConfig?.anchorMonday || '2026-12-14') + 'T00:00:00');
+    const getMon = d => {
+      const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const day = dt.getDay();
+      dt.setDate(dt.getDate() + (day === 0 ? -6 : 1 - day));
+      return dt;
+    };
+    const diffDays = Math.floor((getMon(target) - getMon(anchor)) / 86400000);
+    return Math.max(0, Math.floor(diffDays / 7));
+  }
+
+  // Validasi apakah jenis kegiatan memang diizinkan untuk mesin & tanggal tersebut sesuai setting Admin
+  function isActivityAllowedForMachineAndDate(mCfg, actId, dateStr, shiftCode, isFromKeterangan = false) {
+    if (!mCfg || !actId) return false;
+    const rules = (state.amConfig.generatorRules || []).filter(r => r.enabled && r.activityId === actId);
+
+    // 1. Cek kecocokan Kelompok Mesin (checkbox di Setting Nozzle & Siklus Mesin)
+    if (actId === 'ORING_SHIFTLY' && !mCfg.oringShiftly) return false;
+    if (actId === 'ROLLING_MINGGUAN' && !mCfg.oringWeeklyMo) return false;
+    if (actId === 'TEFLON_2MINGGUAN' && !mCfg.teflon2Weekly && !isFromKeterangan) return false;
+    if (actId === 'BASIC_CONDITION' && !mCfg.basicInspection && !isFromKeterangan) return false;
+
+    // 2. Jika ada aturan di Parameter Generator yang mengatur kegiatan ini, patuhi status aktif, shift & harinya
+    const allRulesForAct = (state.amConfig.generatorRules || []).filter(r => r.activityId === actId);
+    if (allRulesForAct.length > 0 && !isFromKeterangan) {
+      if (rules.length === 0) return false; // Aturan kegiatan ini dimatikan (tidak dicentang) oleh Admin
+
+      const dt = new Date((dateStr || window.amUi.planDate) + 'T08:00:00');
+      const dow = dt.getDay();
+      const dom = dt.getDate();
+      const wkIdx = getWeekIdxFromAnchor(dateStr || window.amUi.planDate);
+
+      const matchedAnyRule = rules.some(r => {
+        if (Array.isArray(r.shifts) && r.shifts.length && shiftCode && !r.shifts.includes(shiftCode)) return false;
+        if (r.freqType === 'WEEKLY') {
+          return (r.daysOfWeek || [1]).includes(dow);
+        }
+        if (r.freqType === 'BIWEEKLY') {
+          return (wkIdx % 2 === 1) && (r.daysOfWeek || [1]).includes(dow);
+        }
+        if (r.freqType === 'MONTHLY_DATES') {
+          return (r.datesOfMonth || []).map(Number).includes(dom);
+        }
+        if (r.freqType === 'DAILY') {
+          return !r.daysOfWeek?.length || r.daysOfWeek.includes(dow);
+        }
+        return true; // PLAN_RUNNING_SHIFT / PLAN_PREP_NEXT / PLAN_KETERANGAN
+      });
+      if (!matchedAnyRule) return false;
+    }
+
+    return true;
+  }
+
+  function filterTicketsByCheckedMachines(tickets, enforceRuleValidation = false) {
     const allowedSet = getSelectedMachineCodesSet();
     const kept = [];
     const excludedNames = new Set();
 
     (tickets || []).forEach(t => {
-      const exactCode = resolveMachineCodeExact(t.machineName);
-      if (exactCode && allowedSet.has(exactCode.toUpperCase())) {
-        kept.push({ ...t, machineName: exactCode });
-      } else {
+      const mCfg = resolveMachineConfigExact(t.machineName);
+      if (!mCfg || !allowedSet.has(mCfg.code.toUpperCase())) {
         excludedNames.add(t.machineName || 'Tidak Dikenal');
+        return;
       }
+      if (enforceRuleValidation && !isActivityAllowedForMachineAndDate(mCfg, t.amType, t.planDate, t.shiftCode, t.amType === 'AM_KETERANGAN')) {
+        excludedNames.add(`${mCfg.code} (${t.typeLabel} tidak sesuai jadwal/kelompok)`);
+        return;
+      }
+      kept.push({ ...t, machineName: mCfg.code });
     });
 
     window.amVisionState.lastExcludedCount = (tickets || []).length - kept.length;
@@ -110,7 +172,6 @@
     return kept;
   }
 
-  // Format deskripsi teks standar perusahaan (bersih, singkat, teknis, tanpa dump data mentah)
   function buildStandardTicketDescription(item) {
     const shiftLabel = item.shiftCode === 'S1' ? 'Shift 1' : item.shiftCode === 'S2' ? 'Shift 2' : item.shiftCode === 'S3' ? 'Shift 3' : (item.shiftCode || 'Shift -');
     const actLabel = item.typeLabel || 'Kegiatan AM';
@@ -181,16 +242,16 @@
             </div>
             <div>
               <label class="font-semibold block mb-1">Model Vision</label>
-                <input id="kbModel" type="text" list="kbModelList" value="${escapeAttr(vc.model || 'gemini-flash-latest')}" placeholder="gemini-flash-latest" class="sap-input px-2.5 py-1.5 font-mono text-xs" />
-<datalist id="kbModelList">
-  <option value="gemini-flash-latest"></option>
-  <option value="gemini-2.5-flash-lite"></option>
-  <option value="gemini-2.5-pro"></option>
-  <option value="gemini-2.0-flash"></option>
-</datalist>
-<button type="button" onclick="amCheckVisionModels()" class="mt-1.5 px-2.5 py-1 rounded bg-white border border-[#0A6ED1] text-brand text-[10px] font-bold">
-  ↻ Cek Model Aktif API Key
-</button>
+              <input id="kbModel" type="text" list="kbModelList" value="${escapeAttr(vc.model || 'gemini-flash-latest')}" placeholder="gemini-flash-latest" class="sap-input px-2.5 py-1.5 font-mono text-xs" />
+              <datalist id="kbModelList">
+                <option value="gemini-flash-latest"></option>
+                <option value="gemini-2.5-flash-lite"></option>
+                <option value="gemini-2.5-pro"></option>
+                <option value="gemini-2.0-flash"></option>
+              </datalist>
+              <button type="button" onclick="amCheckVisionModels()" class="mt-1.5 px-2.5 py-1 rounded bg-white border border-[#0A6ED1] text-brand text-[10px] font-bold">
+                ↻ Cek Model Aktif API Key
+              </button>
             </div>
           </div>
           <div class="text-[10px] text-[#556B82]">API Key hanya dipakai saat Admin mengunggah file gambar (JPG/PNG/WEBP) pada fitur Tarik Planning.</div>
@@ -230,47 +291,48 @@
     document.getElementById('actionModal').classList.remove('hidden');
   };
 
-window.amSaveKbModal = async function (e) {
-  e.preventDefault();
-  ensureKbAndVisionConfig();
-  state.amConfig.aiVisionCfg = {
-    apiKey: document.getElementById('kbApiKey').value.trim(),
-    model: document.getElementById('kbModel').value
+  window.amSaveKbModal = async function (e) {
+    e.preventDefault();
+    ensureKbAndVisionConfig();
+    state.amConfig.aiVisionCfg = {
+      apiKey: document.getElementById('kbApiKey').value.trim(),
+      model: document.getElementById('kbModel').value.trim() || 'gemini-flash-latest'
+    };
+    state.amConfig.knowledgeBase = {
+      sopMaintenance: document.getElementById('kbSop').value.trim(),
+      ticketStandard: document.getElementById('kbTicketStd').value.trim(),
+      glossary: document.getElementById('kbGlossary').value.trim(),
+      exampleTickets: document.getElementById('kbExamples').value.trim()
+    };
+    if (typeof window.saveAmConfig === 'function') await window.saveAmConfig();
+    document.getElementById('actionModalContent').className =
+      'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
+    closeActionModal();
+    showToast('Knowledge Base & Pengaturan AI Vision disimpan!');
   };
-  state.amConfig.knowledgeBase = {
-    sopMaintenance: document.getElementById('kbSop').value.trim(),
-    ticketStandard: document.getElementById('kbTicketStd').value.trim(),
-    glossary: document.getElementById('kbGlossary').value.trim(),
-    exampleTickets: document.getElementById('kbExamples').value.trim()
-  };
-  if (typeof window.saveAmConfig === 'function') await window.saveAmConfig();
-  document.getElementById('actionModalContent').className =
-    'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
-  closeActionModal();
-  showToast('Knowledge Base & Pengaturan AI Vision disimpan!');
-};
 
-window.amCheckVisionModels = async function () {
-  const key = (document.getElementById('kbApiKey')?.value || '').trim();
-  if (!key) return showToast('Isi Gemini API Key terlebih dahulu!', 'error');
-  showToast('Mengecek daftar model untuk API Key Anda...', 'info');
-  try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-    const j = await r.json();
-    const usable = (j.models || [])
-      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/i.test(m.name))
-      .map(m => m.name.replace(/^models\//, ''));
-    if (!usable.length) return showToast('Tidak ada model generateContent yang ditemukan.', 'error');
-    const dl = document.getElementById('kbModelList');
-    if (dl) dl.innerHTML = usable.map(n => `<option value="${n}"></option>`).join('');
-    const flash = usable.find(n => /flash/i.test(n) && !/image|tts|audio/i.test(n)) || usable[0];
-    const inp = document.getElementById('kbModel');
-    if (inp) inp.value = flash;
-    showToast(`Model aktif ditemukan: ${flash} (klik Simpan)`);
-  } catch (err) {
-    showToast('Gagal cek model: ' + (err.message || err), 'error');
-  }
-};
+  window.amCheckVisionModels = async function () {
+    const key = (document.getElementById('kbApiKey')?.value || '').trim();
+    if (!key) return showToast('Isi Gemini API Key terlebih dahulu!', 'error');
+    showToast('Mengecek daftar model untuk API Key Anda...', 'info');
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      const j = await r.json();
+      const usable = (j.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/i.test(m.name))
+        .map(m => m.name.replace(/^models\//, ''));
+      if (!usable.length) return showToast('Tidak ada model generateContent yang ditemukan.', 'error');
+      const dl = document.getElementById('kbModelList');
+      if (dl) dl.innerHTML = usable.map(n => `<option value="${n}"></option>`).join('');
+      const flash = usable.find(n => /flash/i.test(n) && !/image|tts|audio/i.test(n)) || usable[0];
+      const inp = document.getElementById('kbModel');
+      if (inp) inp.value = flash;
+      showToast(`Model aktif ditemukan: ${flash} (klik Simpan)`);
+    } catch (err) {
+      showToast('Gagal cek model: ' + (err.message || err), 'error');
+    }
+  };
+
   // =========================================================================
   // 3. AI VISION EXTRACTOR (GAMBAR / SCREENSHOT PLANNING)
   // =========================================================================
@@ -290,7 +352,7 @@ window.amCheckVisionModels = async function () {
   async function extractPlanningFromImageWithVision(file) {
     ensureKbAndVisionConfig();
     const apiKey = (state.amConfig.aiVisionCfg?.apiKey || '').trim();
-    const model = state.amConfig.aiVisionCfg?.model || 'gemini-2.5-flash';
+    const model = (state.amConfig.aiVisionCfg?.model || 'gemini-flash-latest').trim();
     if (!apiKey) {
       amOpenKbModal();
       throw new Error('API Key AI Vision belum diisi. Silakan isi di modal Knowledge Base & AI Vision.');
@@ -306,36 +368,46 @@ window.amCheckVisionModels = async function () {
     const actList = (state.amConfig.activityTypes || []).map(a => `${a.id}: ${a.label}`).join('\n');
     const machMaster = (state.amConfig.machines || [])
       .filter(m => allowedCodes.includes(m.code.toUpperCase()))
-      .map(m => `- ${m.code} (Alias: ${(m.alias || []).join(', ')})`)
+      .map(m => {
+        const allowedActs = [];
+        if (m.oringShiftly) allowedActs.push('ORING_SHIFTLY');
+        if (m.teflon2Weekly) allowedActs.push('TEFLON_2MINGGUAN');
+        if (m.oringWeeklyMo) allowedActs.push('ROLLING_MINGGUAN');
+        if (m.basicInspection) allowedActs.push('BASIC_CONDITION');
+        return `- ${m.code} (Alias: ${(m.alias || []).join(', ')}) | Kelompok aktif: ${allowedActs.join(', ') || 'Tidak ada'}`;
+      })
       .join('\n');
 
     const prompt =
       `Anda adalah AI Vision untuk aplikasi maintenance LUMAINT.\n` +
-      `Tugas: Baca gambar/screenshot dokumen planning dengan teliti, pahami hubungan baris (mesin) dan kolom (Shift 1 / Shift 2 / Shift 3 / Keterangan).\n\n` +
-      `ATURAN KERAS:\n` +
-      `1. HANYA ekstrak kegiatan untuk MESIN YANG DIIZINKAN berikut (cocokkan berdasarkan nomor/ID/kode mesin persis):\n${machMaster}\n` +
-      `2. Mesin lain yang muncul di gambar tetapi TIDAK ada di daftar atas WAJIB diabaikan.\n` +
-      `3. JANGAN mengarang data. Jika tanggal, jam, shift, nama kegiatan, atau teks keterangan tidak terbaca jelas, isi null atau string kosong dan set "needsConfirmation": true beserta alasannya di "confirmationNote".\n` +
-      `4. Gunakan referensi Knowledge Base berikut untuk menerjemahkan singkatan dan menyusun deskripsi tiket sesuai standar perusahaan:\n` +
+      `Tugas: Baca gambar/screenshot dokumen planning dengan teliti, pahami hubungan baris (mesin) dan kolom (SHIFT 1 / SHIFT 2 / SHIFT 3 / KETERANGAN).\n\n` +
+      `ATURAN KERAS (WAJIB DIPATUHI):\n` +
+      `1. HANYA proses mesin yang ada pada daftar berikut:\n${machMaster}\n` +
+      `2. JIKA BARIS SEBUAH MESIN KOSONG (tidak ada Regu/Variant/PO/kegiatan pada kolom SHIFT 1, SHIFT 2, maupun SHIFT 3, dan tidak disebut di kolom KETERANGAN), JANGAN MASUKKAN mesin tersebut ke dalam array "items"! Abaikan sepenuhnya.\n` +
+      `3. Untuk mesin yang masuk kelompok ORING_SHIFTLY, buat 1 item per shift HANYA untuk shift yang benar-benar berisi jadwal produksi (contoh: jika jalan di SHIFT 1 dan SHIFT 2 saja, buat 2 item: S1 dan S2; jangan buat S3).\n` +
+      `4. JANGAN membuat item TEFLON_2MINGGUAN kecuali hari pada tanggal planning adalah HARI SABTU minggu ke-2 ATAU tertulis eksplisit di kolom KETERANGAN.\n` +
+      `5. JANGAN mengarang kegiatan. Jika ada teks kegiatan di gambar yang kabur/tidak terbaca jelas, baru set "needsConfirmation": true beserta alasannya.\n` +
+      `6. Gunakan Knowledge Base berikut sebagai referensi:\n` +
       `[SOP]\n${kb.sopMaintenance}\n\n` +
       `[STANDAR PENULISAN TIKET]\n${kb.ticketStandard}\n\n` +
       `[KAMUS ISTILAH]\n${kb.glossary}\n\n` +
       `[CONTOH TIKET BENAR]\n${kb.exampleTickets}\n\n` +
       `[DAFTAR KODE KEGIATAN AM]\n${actList}\n\n` +
-      `Keluarkan HANYA JSON valid dengan format berikut:\n` +
+      `Keluarkan HANYA JSON valid dengan format:\n` +
       `{\n` +
-      `  "planDate": "YYYY-MM-DD atau kosong jika tidak terbaca",\n` +
+      `  "planDate": "YYYY-MM-DD (tanggal planning, abaikan Tgl.Berlaku SOP)",\n` +
       `  "items": [\n` +
       `    {\n` +
       `      "machineCode": "Kode mesin persis dari daftar",\n` +
-      `      "activityId": "Kode kegiatan dari daftar di atas",\n` +
+      `      "activityId": "Kode kegiatan persis dari daftar (misal ORING_SHIFTLY / AM_KETERANGAN)",\n` +
       `      "activityName": "Nama kegiatan",\n` +
-      `      "planDate": "YYYY-MM-DD atau kosong",\n` +
-      `      "shiftCode": "S1 | S2 | S3 atau kosong",\n` +
-      `      "executionTime": "Jam pelaksanaan jika tertera atau kosong",\n` +
+      `      "planDate": "YYYY-MM-DD",\n` +
+      `      "shiftCode": "S1 | S2 | S3",\n` +
+      `      "executionTime": "Jam pelaksanaan jika ada atau kosong",\n` +
+      `      "hasScheduledActivity": true,\n` +
       `      "description": "Deskripsi teknis singkat sesuai standar perusahaan",\n` +
       `      "needsConfirmation": false,\n` +
-      `      "confirmationNote": "Alasan jika perlu konfirmasi"\n` +
+      `      "confirmationNote": ""\n` +
       `    }\n` +
       `  ]\n` +
       `}`;
@@ -368,21 +440,35 @@ window.amCheckVisionModels = async function () {
     const parsed = JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
     const items = Array.isArray(parsed.items) ? parsed.items : [];
 
-    const mapped = items.map(it => {
-      const exactCode = resolveMachineCodeExact(it.machineCode);
-      const act = (state.amConfig.activityTypes || []).find(a => a.id === it.activityId) || state.amConfig.activityTypes[0];
-      const dt = /^\d{4}-\d{2}-\d{2}$/.test(it.planDate || '') ? it.planDate : (/^\d{4}-\d{2}-\d{2}$/.test(parsed.planDate || '') ? parsed.planDate : window.amUi.planDate);
-      const sh = ['S1', 'S2', 'S3'].includes(it.shiftCode) ? it.shiftCode : 'S1';
-      const grup = typeof getShiftMapForDate === 'function' ? (getShiftMapForDate(new Date(dt + 'T08:00:00'))[sh] || 'A') : 'A';
-      const mCfg = (state.amConfig.machines || []).find(m => m.code === exactCode);
-      const needsConf = !!it.needsConfirmation || !exactCode || !it.planDate || !['S1', 'S2', 'S3'].includes(it.shiftCode);
+    // Filter keras: buang item kosong / tidak beroperasi / tanpa activityId valid
+    const validRawItems = items.filter(it => {
+      if (it.hasScheduledActivity === false) return false;
+      const noteLow = String(it.confirmationNote || '').toLowerCase();
+      if (/tidak ada kegiatan|kosong|tidak beroperasi|tidak jalan|off/.test(noteLow)) return false;
+      const hasValidAct = (state.amConfig.activityTypes || []).some(a => a.id === it.activityId);
+      if (!hasValidAct) return false;
+      return true;
+    });
+
+    const mapped = validRawItems.map(it => {
+      const mCfg = resolveMachineConfigExact(it.machineCode);
+      const exactCode = mCfg ? mCfg.code : '';
+      const act = (state.amConfig.activityTypes || []).find(a => a.id === it.activityId);
+      const dt = /^\d{4}-\d{2}-\d{2}$/.test(it.planDate || '')
+        ? it.planDate
+        : (/^\d{4}-\d{2}-\d{2}$/.test(parsed.planDate || '') ? parsed.planDate : window.amUi.planDate);
+      const sh = ['S1', 'S2', 'S3'].includes(it.shiftCode) ? it.shiftCode : '';
+      const grup = sh && typeof getShiftMapForDate === 'function'
+        ? (getShiftMapForDate(new Date(dt + 'T08:00:00'))[sh] || 'A')
+        : 'A';
+      const needsConf = !!it.needsConfirmation || !exactCode || !sh;
 
       return {
-        amType: act?.id || 'AM_KETERANGAN',
-        typeLabel: it.activityName || act?.label || 'Kegiatan AM',
-        targetRole: act?.defaultTargetRole || 'MO',
+        amType: act.id,
+        typeLabel: it.activityName || act.label,
+        targetRole: act.defaultTargetRole || 'MO',
         planDate: dt,
-        shiftCode: sh,
+        shiftCode: sh || 'S1',
         grup,
         executionTime: it.executionTime || '',
         machineName: exactCode || it.machineCode || 'PERLU KONFIRMASI',
@@ -390,24 +476,25 @@ window.amCheckVisionModels = async function () {
         suggestedMo: '',
         directAssignee: '',
         detail: (it.description || '').trim() || buildStandardTicketDescription({
-          shiftCode: sh, typeLabel: act?.label, machineName: exactCode, amType: act?.id
+          shiftCode: sh || 'S1', typeLabel: act.label, machineName: exactCode, amType: act.id
         }),
         needsConfirmation: needsConf,
-        confirmationNote: it.confirmationNote || (needsConf ? 'Sebagian data (tanggal/shift/mesin) tidak terbaca jelas di gambar. Harap periksa sebelum konfirmasi.' : '')
+        confirmationNote: it.confirmationNote || (needsConf ? 'Sebagian data (shift/mesin) tidak terbaca jelas di gambar. Harap periksa sebelum konfirmasi.' : '')
       };
     });
 
-    const filtered = filterTicketsByCheckedMachines(mapped);
+    // Validasi keras: hanya mesin tercentang + cocok kelompok mesin & hari/aturan generator aktif
+    const filtered = filterTicketsByCheckedMachines(mapped, true);
     return {
       sourceFileName: `AI Vision: ${file.name}`,
-      planDate: parsed.planDate || window.amUi.planDate,
+      planDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.planDate || '') ? parsed.planDate : window.amUi.planDate,
       keteranganNotes: [],
       tickets: filtered
     };
   }
 
   // =========================================================================
-  // 4. WRAP amHandleScheduleFile AGAR MENDUKUNG IMAGE + VALIDASI MESIN KETAT
+  // 4. WRAP amHandleScheduleFile & GENERATOR AGAR VALIDASI MESIN SELALU AKTIF
   // =========================================================================
   const _origHandleScheduleFile = window.amHandleScheduleFile;
   window.amHandleScheduleFile = async function (e) {
@@ -426,8 +513,8 @@ window.amCheckVisionModels = async function () {
         renderCurrentView();
         const excl = window.amVisionState.lastExcludedCount;
         showToast(
-          `AI Vision selesai: ${res.tickets.length} tiket sesuai mesin tercentang` +
-          (excl > 0 ? ` (${excl} item mesin lain diabaikan)` : '')
+          `AI Vision selesai: ${res.tickets.length} tiket valid` +
+          (excl > 0 ? ` (${excl} item tidak sesuai/kosong diabaikan)` : '')
         );
       } catch (err) {
         showToast(err.message || 'Gagal membaca gambar planning.', 'error');
@@ -437,28 +524,26 @@ window.amCheckVisionModels = async function () {
       return;
     }
 
-    // Untuk Excel/CSV/PDF: jalankan parser lama, lalu terapkan Validasi Mesin Ketat & rapikan deskripsi
     await _origHandleScheduleFile(e);
     if (window.amUi.parsedPreview && Array.isArray(window.amUi.parsedPreview.tickets)) {
-      const cleaned = filterTicketsByCheckedMachines(window.amUi.parsedPreview.tickets).map(t => ({
+      const cleaned = filterTicketsByCheckedMachines(window.amUi.parsedPreview.tickets, true).map(t => ({
         ...t,
         detail: buildStandardTicketDescription(t)
       }));
       window.amUi.parsedPreview.tickets = cleaned;
       renderCurrentView();
       if (window.amVisionState.lastExcludedCount > 0) {
-        showToast(`${window.amVisionState.lastExcludedCount} item diabaikan karena mesin tidak dicentang.`, 'info');
+        showToast(`${window.amVisionState.lastExcludedCount} item diabaikan karena mesin tidak dicentang / tidak sesuai jadwal.`, 'info');
       }
     }
   };
 
-  // Terapkan juga Validasi Mesin Ketat pada tombol Generator Parameter Admin
   const _origRunAdminGen = window.amRunAdminRuleGenerator;
   if (typeof _origRunAdminGen === 'function') {
     window.amRunAdminRuleGenerator = function (specificRuleId = '') {
       _origRunAdminGen(specificRuleId);
       if (window.amUi.parsedPreview && Array.isArray(window.amUi.parsedPreview.tickets)) {
-        window.amUi.parsedPreview.tickets = filterTicketsByCheckedMachines(window.amUi.parsedPreview.tickets).map(t => ({
+        window.amUi.parsedPreview.tickets = filterTicketsByCheckedMachines(window.amUi.parsedPreview.tickets, false).map(t => ({
           ...t,
           detail: buildStandardTicketDescription(t)
         }));
@@ -468,7 +553,7 @@ window.amCheckVisionModels = async function () {
   }
 
   // =========================================================================
-  // 5. INJEKSI UI MINIMAL DI HALAMAN INPUT SCHEDULE (TANPA MERUSAK LAYOUT LAMA)
+  // 5. INJEKSI UI MINIMAL DI HALAMAN INPUT SCHEDULE
   // =========================================================================
   const _origRenderViewVision = renderCurrentView;
   renderCurrentView = function () {
@@ -479,7 +564,6 @@ window.amCheckVisionModels = async function () {
     const container = document.getElementById('appContainer');
     if (!container) return;
 
-    // A. Izinkan upload file gambar di input file yang sudah ada
     const fileInput = container.querySelector('input[type="file"][onchange*="amHandleScheduleFile"]');
     if (fileInput) {
       fileInput.setAttribute('accept', '.xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.webp');
@@ -490,7 +574,6 @@ window.amCheckVisionModels = async function () {
       }
     }
 
-    // B. Tambahkan tombol Knowledge Base & AI Vision di bar tombol atas
     const btnGroup = container.querySelector('button[onclick*="amOpenManualModal"]')?.parentElement;
     if (btnGroup && !document.getElementById('amBtnKbVision')) {
       btnGroup.insertAdjacentHTML(
@@ -499,7 +582,6 @@ window.amCheckVisionModels = async function () {
       );
     }
 
-    // C. Tambahkan kotak Validasi Centang Mesin tepat sebelum area Upload
     const uploadGrid = fileInput?.closest('.grid');
     if (uploadGrid && !document.getElementById('amMachineFilterBox')) {
       const selSet = getSelectedMachineCodesSet();
@@ -531,7 +613,7 @@ window.amCheckVisionModels = async function () {
           </div>
           ${window.amVisionState.lastExcludedCount > 0 ? `
             <div class="text-[11px] text-[#E9730C] bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-2.5 py-1.5">
-              <strong>Filter Aktif:</strong> ${window.amVisionState.lastExcludedCount} item diabaikan karena mesin tidak dicentang (${escapeHtml(window.amVisionState.lastExcludedMachines.join(', '))}).
+              <strong>Filter Aktif:</strong> ${window.amVisionState.lastExcludedCount} item diabaikan karena mesin tidak dicentang / tidak sesuai kelompok jadwal (${escapeHtml(window.amVisionState.lastExcludedMachines.join(', '))}).
             </div>
           ` : ''}
         </div>
@@ -539,7 +621,6 @@ window.amCheckVisionModels = async function () {
       );
     }
 
-    // D. Ubah teks deskripsi di kotak Preview menjadi <textarea> yang bisa diedit langsung admin + tanda "Perlu Konfirmasi"
     const pv = window.amUi.parsedPreview;
     if (pv && Array.isArray(pv.tickets) && pv.tickets.length) {
       const previewRows = container.querySelectorAll('.max-h-96 > div');
