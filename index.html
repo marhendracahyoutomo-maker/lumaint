@@ -210,15 +210,16 @@
 
     const MO_SKILLS = ['Mekanik', 'Elektrik / PLC', 'Packaging / Filling', 'Utility / Las', 'Multi-Skill'];
 
-    const MAIN_MODULES = [
-      { id: 'abnormality', label: 'ABNORMALITY', desc: 'Temuan & JO Project', icon: 'alert', tint: 'bg-[#FDECEC] text-[#BB0000]' },
-      { id: 'ewo', label: 'EWO', desc: 'Breakdown & Auto-Shift', icon: 'wrench', tint: 'bg-[#ECEFF3] text-[#354A5F]' },
-      { id: 'am', label: 'AM', desc: 'Autonomous Maintenance', icon: 'calendar', tint: 'bg-[#FEF3E8] text-[#E9730C]' },
-      { id: 'sparepart', label: 'SPAREPART', desc: 'Stok & Permintaan Part', icon: 'pkg', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
-      { id: 'engineering', label: 'ENGINEERING', desc: 'Modifikasi & Drawing', icon: 'gear', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
-      { id: 'mo_project', label: 'MO PROJECT', desc: 'Antrean Project NS', icon: 'trend', tint: 'bg-[#F2EEFF] text-[#5D36FF]' },
-      { id: 'ai_lumi', label: 'AI LUMI', desc: 'Asisten Maintenance', icon: 'bot', tint: 'bg-[#E8F7FA] text-[#007799]' }
-    ];
+ const MAIN_MODULES = [
+  { id: 'abnormality', label: 'ABNORMALITY', desc: 'Temuan & JO Project', icon: 'alert', tint: 'bg-[#FDECEC] text-[#BB0000]' },
+  { id: 'ewo', label: 'EWO', desc: 'Breakdown & Auto-Shift', icon: 'wrench', tint: 'bg-[#ECEFF3] text-[#354A5F]' },
+  { id: 'am', label: 'AM', desc: 'Autonomous Maintenance', icon: 'calendar', tint: 'bg-[#FEF3E8] text-[#E9730C]' },
+  { id: 'ai_planning', label: 'AI PLANNING', desc: 'Jadwal & Tiket Otomatis', icon: 'cpu', tint: 'bg-[#F2EEFF] text-[#5D36FF]' },
+  { id: 'sparepart', label: 'SPAREPART', desc: 'Stok & Permintaan Part', icon: 'pkg', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
+  { id: 'engineering', label: 'ENGINEERING', desc: 'Modifikasi & Drawing', icon: 'gear', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
+  { id: 'mo_project', label: 'MO PROJECT', desc: 'Antrean Project NS', icon: 'trend', tint: 'bg-[#F2EEFF] text-[#5D36FF]' },
+  { id: 'ai_lumi', label: 'AI LUMI', desc: 'Asisten Maintenance', icon: 'bot', tint: 'bg-[#E8F7FA] text-[#007799]' }
+];
 
     const ABN_SUBMENUS = [
       { id: 'abn_input', label: 'Input Notifikasi', desc: 'Lapor temuan', icon: 'file', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
@@ -891,11 +892,13 @@
       renderAll();
     }
     function openMainModule(modId, label) {
-      if (modId === 'abnormality') navigateTo('abnormality');
-      else if (modId === 'ewo') navigateTo('ewo_menu');
-      else if (modId === 'mo_project') navigateTo('abn_woproj');
-      else navigateTo('coming_soon', label);
-    }
+  if (modId === 'abnormality') navigateTo('abnormality');
+  else if (modId === 'ewo') navigateTo('ewo_menu');
+  else if (modId === 'am') navigateTo('am_menu'); // Kita akan buat ini di ai-planning.js
+  else if (modId === 'ai_planning') navigateTo('aip_menu'); // <--- INI BARU
+  else if (modId === 'mo_project') navigateTo('abn_woproj');
+  else navigateTo('coming_soon', label);
+}
     function getBackTarget(v) {
       if (v === 'abnormality' || v === 'ewo_menu' || v === 'admin_panel' || v === 'coming_soon') return 'home';
       if (v === 'abn_queue_group') return 'abn_queue';
@@ -2471,5 +2474,11 @@
       });
     }
   </script>
+
+  <!-- Library & Modul Baru -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-sync.js"></script>
+  <script src="ai-planning.js"></script>
+  <script src="ai-planning-engine.js"></script>
 </body>
 </html>
