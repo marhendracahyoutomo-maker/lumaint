@@ -43,7 +43,7 @@
 
   const DEFAULT_VISION_CFG = {
     apiKey: '',
-    model: 'gemini-2.5-flash'
+    model: 'gemini-flash-latest'
   };
 
   function ensureKbAndVisionConfig() {
@@ -181,10 +181,16 @@
             </div>
             <div>
               <label class="font-semibold block mb-1">Model Vision</label>
-              <select id="kbModel" class="sap-input px-2 py-1.5 font-semibold">
-                <option value="gemini-2.5-flash" ${vc.model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash</option>
-                <option value="gemini-2.0-flash" ${vc.model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash</option>
-              </select>
+                <input id="kbModel" type="text" list="kbModelList" value="${escapeAttr(vc.model || 'gemini-flash-latest')}" placeholder="gemini-flash-latest" class="sap-input px-2.5 py-1.5 font-mono text-xs" />
+<datalist id="kbModelList">
+  <option value="gemini-flash-latest"></option>
+  <option value="gemini-2.5-flash-lite"></option>
+  <option value="gemini-2.5-pro"></option>
+  <option value="gemini-2.0-flash"></option>
+</datalist>
+<button type="button" onclick="amCheckVisionModels()" class="mt-1.5 px-2.5 py-1 rounded bg-white border border-[#0A6ED1] text-brand text-[10px] font-bold">
+  ↻ Cek Model Aktif API Key
+</button>
             </div>
           </div>
           <div class="text-[10px] text-[#556B82]">API Key hanya dipakai saat Admin mengunggah file gambar (JPG/PNG/WEBP) pada fitur Tarik Planning.</div>
@@ -224,26 +230,47 @@
     document.getElementById('actionModal').classList.remove('hidden');
   };
 
-  window.amSaveKbModal = async function (e) {
-    e.preventDefault();
-    ensureKbAndVisionConfig();
-    state.amConfig.aiVisionCfg = {
-      apiKey: document.getElementById('kbApiKey').value.trim(),
-      model: document.getElementById('kbModel').value
-    };
-    state.amConfig.knowledgeBase = {
-      sopMaintenance: document.getElementById('kbSop').value.trim(),
-      ticketStandard: document.getElementById('kbTicketStd').value.trim(),
-      glossary: document.getElementById('kbGlossary').value.trim(),
-      exampleTickets: document.getElementById('kbExamples').value.trim()
-    };
-    if (typeof window.saveAmConfig === 'function') await window.saveAmConfig();
-    document.getElementById('actionModalContent').className =
-      'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
-    closeActionModal();
-    showToast('Knowledge Base & Pengaturan AI Vision disimpan!');
+window.amSaveKbModal = async function (e) {
+  e.preventDefault();
+  ensureKbAndVisionConfig();
+  state.amConfig.aiVisionCfg = {
+    apiKey: document.getElementById('kbApiKey').value.trim(),
+    model: document.getElementById('kbModel').value
   };
+  state.amConfig.knowledgeBase = {
+    sopMaintenance: document.getElementById('kbSop').value.trim(),
+    ticketStandard: document.getElementById('kbTicketStd').value.trim(),
+    glossary: document.getElementById('kbGlossary').value.trim(),
+    exampleTickets: document.getElementById('kbExamples').value.trim()
+  };
+  if (typeof window.saveAmConfig === 'function') await window.saveAmConfig();
+  document.getElementById('actionModalContent').className =
+    'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
+  closeActionModal();
+  showToast('Knowledge Base & Pengaturan AI Vision disimpan!');
+};
 
+window.amCheckVisionModels = async function () {
+  const key = (document.getElementById('kbApiKey')?.value || '').trim();
+  if (!key) return showToast('Isi Gemini API Key terlebih dahulu!', 'error');
+  showToast('Mengecek daftar model untuk API Key Anda...', 'info');
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    const j = await r.json();
+    const usable = (j.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/i.test(m.name))
+      .map(m => m.name.replace(/^models\//, ''));
+    if (!usable.length) return showToast('Tidak ada model generateContent yang ditemukan.', 'error');
+    const dl = document.getElementById('kbModelList');
+    if (dl) dl.innerHTML = usable.map(n => `<option value="${n}"></option>`).join('');
+    const flash = usable.find(n => /flash/i.test(n) && !/image|tts|audio/i.test(n)) || usable[0];
+    const inp = document.getElementById('kbModel');
+    if (inp) inp.value = flash;
+    showToast(`Model aktif ditemukan: ${flash} (klik Simpan)`);
+  } catch (err) {
+    showToast('Gagal cek model: ' + (err.message || err), 'error');
+  }
+};
   // =========================================================================
   // 3. AI VISION EXTRACTOR (GAMBAR / SCREENSHOT PLANNING)
   // =========================================================================
