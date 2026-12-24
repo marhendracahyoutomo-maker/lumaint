@@ -1,9 +1,13 @@
 // =========================================================================
-// LUMAINT — MODUL AUTONOMOUS MAINTENANCE (AM) V2.1
-// Fix V2.1:
-// - Fix tombol pilih Jenis Kegiatan & Tab di Master Standar tidak bisa diklik (window.amUi)
-// - Fix gambar Foto Standar default pecah akibat karakter '&' pada SVG
-// - Seluruh fungsi V2 (Wajib Foto B/A per Poin/Nozzle, +Tambah MO Bantuan, GSheet, Planning) UTUH
+// LUMAINT — MODUL AUTONOMOUS MAINTENANCE (AM) V2.2
+// Pembaruan V2.2 (Tanpa mengubah fitur V2.1 yang sudah OK):
+// 1. Parameter Aturan Generator Fleksibel oleh Admin (Setiap Hari, Setiap Shift Aktif,
+//    Mingguan/2-Mingguan pilih Hari, Setiap Tanggal 1-31, Keterangan Planning, Multi-Sheet Excel).
+// 2. Dropdown Ganti/Pilih Nama MO & OP langsung di Preview Generator, Wadah Staff & Wadah Admin.
+// 3. Auto-Gate Jam Kerja Hari Ini: Tiket untuk besok/mendatang TIDAK muncul di Wadah Staff/OP/MO
+//    & Badge hari ini; otomatis muncul saat tanggal & jam kerja shift-nya tiba.
+// 4. Wadah Baru: "Wadah Jadwal Admin" untuk melihat semua tiket terjadwal (Hari Ini / Besok / Semua)
+//    dan mengedit penuh seluruh isi tiket maupun menghapusnya.
 // =========================================================================
 (function () {
   const AM_KEYS = {
@@ -27,7 +31,50 @@
     return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
   }
 
-  // Master Kegiatan + Poin Standar Default (Bisa diubah/ditambah Admin via UI atau GSheet!)
+  function localYmd(d = new Date()) {
+    const dt = d instanceof Date ? d : new Date(d);
+    if (isNaN(dt.getTime())) return new Date().toISOString().slice(0, 10);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  // Tanggal kerja operasional (jika Shift 3 lewat tengah malam misal 01:00 pagi, masih terhitung jam kerja kemarin + hari ini)
+  function getOperationalWorkWindow() {
+    const now = new Date();
+    const todayStr = localYmd(now);
+    const shift = typeof getActiveShiftInfo === 'function'
+      ? getActiveShiftInfo(now)
+      : { code: 'S1', outsideHours: false, activeHours: { S1: ['06:00', '14:00'], S2: ['14:00', '22:00'], S3: ['22:00', '06:00'] } };
+
+    const curMin = now.getHours() * 60 + now.getMinutes();
+    const hrs = shift.activeHours || { S1: ['06:00', '14:00'], S2: ['14:00', '22:00'], S3: ['22:00', '06:00'] };
+    const toM = s => { const [h, m] = String(s || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+
+    // Shift mana saja yang jam kerjanya sudah dimulai pada hari ini
+    const unlockedShiftsToday = new Set(['S1']);
+    if (curMin >= toM(hrs.S1?.[0] || '06:00')) unlockedShiftsToday.add('S1');
+    if (curMin >= toM(hrs.S2?.[0] || '14:00') || shift.code === 'S2' || shift.code === 'S3') unlockedShiftsToday.add('S2');
+    if (curMin >= toM(hrs.S3?.[0] || '22:00') || shift.code === 'S3') unlockedShiftsToday.add('S3');
+    // Jika dini hari sebelum S1 mulai (masih lanjutan S3 kemarin), S1 hari ini tetap bisa dilihat persiapan pagi
+    if (curMin < toM(hrs.S1?.[0] || '06:00')) unlockedShiftsToday.add('S1');
+
+    return { todayStr, shiftCode: shift.code, unlockedShiftsToday };
+  }
+
+  // Filter Utama: Apakah tiket sudah waktunya muncul di Wadah Operasional (Staff / OP / MO)?
+  // - Tiket masa depan (planDate > hari ini) -> TIDAK MUNCUL (tersimpan di Wadah Jadwal Admin)
+  // - Tiket hari ini tetapi shift-nya belum mulai (jika kunci jam shift diaktifkan) -> menunggu jam shift
+  // - Tiket hari ini yang sudah masuk jam kerjanya ATAU tiket kemarin yang belum selesai (overdue) -> MUNCUL
+  function isTicketVisibleForWorkNow(t) {
+    if (!t || !t.planDate) return true;
+    const { todayStr, unlockedShiftsToday } = getOperationalWorkWindow();
+    if (t.planDate > todayStr) return false; // Tiket besok / lusa ditahan sampai harinya tiba!
+    if (t.planDate < todayStr) return true;  // Tiket hari lalu yang belum CLOSED tetap tampil agar diselesaikan
+    const lockShiftHour = state.amConfig?.ticketParams?.gateByShiftHour !== false;
+    if (!lockShiftHour) return true;
+    return unlockedShiftsToday.has((t.shiftCode || 'S1').toUpperCase());
+  }
+
+  // Master Kegiatan + Poin Standar Default
   const DEFAULT_ACTIVITY_TYPES = [
     {
       id: 'ORING_SHIFTLY',
@@ -116,6 +163,114 @@
     }
   ];
 
+  // PARAMETER ATURAN GENERATOR JADWAL (BISA DIEDIT/DITAMBAH/ON-OFF OLEH ADMIN!)
+  // freqType:
+  // - 'PLAN_RUNNING_SHIFT' : Setiap shift dimana mesin tsb aktif jalan di file Planning
+  // - 'PLAN_PREP_NEXT'     : Saat mesin off di shift sebelumnya lalu start jalan di shift berikutnya (File Planning)
+  // - 'PLAN_KETERANGAN'    : Saat nama mesin disebut di baris KETERANGAN Planning ("ADA AM")
+  // - 'DAILY'              : Setiap Hari
+  // - 'WEEKLY'             : Mingguan pada hari tertentu (daysOfWeek: [1]=Senin, dst)
+  // - 'BIWEEKLY'           : 2 Minggu Sekali (mulai minggu ke-2 dari patokan Senin) pada hari tertentu
+  // - 'MONTHLY_DATES'      : Setiap Tanggal Tertentu dalam sebulan (datesOfMonth: [1, 15], dst)
+  const DEFAULT_GENERATOR_RULES = [
+    {
+      id: 'RULE_ORING_SHIFT',
+      enabled: true,
+      name: 'O-Ring Nozzle Setiap Shift Mesin Jalan',
+      activityId: 'ORING_SHIFTLY',
+      freqType: 'PLAN_RUNNING_SHIFT',
+      shifts: ['S1', 'S2', 'S3'],
+      daysOfWeek: [1, 2, 3, 4, 5, 6],
+      datesOfMonth: [],
+      machineScope: 'FLAG_ORING_SHIFTLY', // ALL | FLAG_ORING_SHIFTLY | FLAG_ROLLING_MO | FLAG_TEFLON_2W | FLAG_BASIC | CUSTOM
+      customMachines: [],
+      targetRole: 'MO',
+      autoAssignRollingMo: false, // false = masuk Wadah Staff (rekomendasi rolling tetap tampil), true = langsung ter-assign ke MO
+      includeInFileUpload: true,
+      includeInRoutineBtn: false
+    },
+    {
+      id: 'RULE_PREP_SHIFT',
+      enabled: true,
+      name: 'Persiapan Mesin Sebelum Shift Berikutnya Jalan',
+      activityId: 'PERSIAPAN_MESIN',
+      freqType: 'PLAN_PREP_NEXT',
+      shifts: ['S1', 'S2'],
+      daysOfWeek: [1, 2, 3, 4, 5, 6],
+      datesOfMonth: [],
+      machineScope: 'ALL',
+      customMachines: [],
+      targetRole: 'OP_MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: true,
+      includeInRoutineBtn: false
+    },
+    {
+      id: 'RULE_KET_PLAN',
+      enabled: true,
+      name: 'Instruksi Baris KETERANGAN Planning (Misal: ADA AM 1 JAM)',
+      activityId: 'AM_KETERANGAN',
+      freqType: 'PLAN_KETERANGAN',
+      shifts: ['S1'],
+      daysOfWeek: [1, 2, 3, 4, 5, 6],
+      datesOfMonth: [],
+      machineScope: 'ALL',
+      customMachines: [],
+      targetRole: 'MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: true,
+      includeInRoutineBtn: false
+    },
+    {
+      id: 'RULE_ROLLING_WEEKLY',
+      enabled: true,
+      name: 'Rolling MO 1 Minggu 1x (O-Ring & Seal)',
+      activityId: 'ROLLING_MINGGUAN',
+      freqType: 'WEEKLY',
+      shifts: ['S1'],
+      daysOfWeek: [1], // Default setiap Senin (Admin bebas ubah ke hari apa saja / tanggal berapa saja)
+      datesOfMonth: [],
+      machineScope: 'FLAG_ROLLING_MO',
+      customMachines: [],
+      targetRole: 'MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: true,
+      includeInRoutineBtn: true
+    },
+    {
+      id: 'RULE_TEFLON_2W',
+      enabled: true,
+      name: 'Penggantian Teflon Rutin 2 Minggu Sekali',
+      activityId: 'TEFLON_2MINGGUAN',
+      freqType: 'BIWEEKLY',
+      shifts: ['S1'],
+      daysOfWeek: [1], // Default Senin pada minggu ke-2
+      datesOfMonth: [],
+      machineScope: 'FLAG_TEFLON_2W',
+      customMachines: [],
+      targetRole: 'MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: true,
+      includeInRoutineBtn: true
+    },
+    {
+      id: 'RULE_BASIC_COND',
+      enabled: true,
+      name: 'Pengecekan Mesin Basic Condition (CLIT)',
+      activityId: 'BASIC_CONDITION',
+      freqType: 'WEEKLY',
+      shifts: ['S1'],
+      daysOfWeek: [1, 2, 3, 4, 5, 6],
+      datesOfMonth: [],
+      machineScope: 'FLAG_BASIC',
+      customMachines: [],
+      targetRole: 'OP_MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: false, // Tidak otomatis numpuk saat upload planning kecuali diaktifkan Admin!
+      includeInRoutineBtn: true
+    }
+  ];
+
   function makeNozArr(n) {
     return Array.from({ length: n }, (_, i) => i + 1);
   }
@@ -137,8 +292,10 @@
     ticketParams: {
       mandatoryPhotoPerPoint: true,
       mandatoryNoteOnNg: true,
-      autoCreateAbnOnNg: false
+      autoCreateAbnOnNg: false,
+      gateByShiftHour: true // Tiket muncul hanya saat tanggal & jam kerja shift hari ini tiba!
     },
+    generatorRules: DEFAULT_GENERATOR_RULES,
     activityTypes: DEFAULT_ACTIVITY_TYPES,
     machines: [
       { code: 'APL4S 21 8L', alias: ['APL4S 21', 'LIM08020'], teflon2Weekly: true, oringShiftly: false, oringWeeklyMo: true, activeNozzles: 8, enabledNozzles: makeNozArr(8), basicInspection: true },
@@ -164,7 +321,6 @@
     ]
   };
 
-  // Auto-perbaiki SVG lama yang sempat pecah akibat karakter '&' tanpa menimpa foto upload asli Admin
   function repairBrokenDefaultSvg(photoUrl, fallbackTitle, fallbackSub) {
     if (!photoUrl) return makeStdSvg(fallbackTitle, fallbackSub);
     if (photoUrl.startsWith('data:image/svg+xml;base64,')) {
@@ -186,6 +342,7 @@
     if (!Array.isArray(cfg.actionOptions) || !cfg.actionOptions.length) cfg.actionOptions = DEFAULT_AM_CONFIG.actionOptions.slice();
     if (!Array.isArray(cfg.activityTypes) || !cfg.activityTypes.length) cfg.activityTypes = JSON.parse(JSON.stringify(DEFAULT_ACTIVITY_TYPES));
     if (!Array.isArray(cfg.machines) || !cfg.machines.length) cfg.machines = JSON.parse(JSON.stringify(DEFAULT_AM_CONFIG.machines));
+    if (!Array.isArray(cfg.generatorRules) || !cfg.generatorRules.length) cfg.generatorRules = JSON.parse(JSON.stringify(DEFAULT_GENERATOR_RULES));
 
     cfg.activityTypes = cfg.activityTypes.map(a => ({
       ...a,
@@ -208,30 +365,23 @@
   state.amTickets = safeGet(AM_KEYS.TICKETS, []);
   state.amConfig = normalizeAmConfig(safeGet(AM_KEYS.CONFIG, {}));
 
-  // PENTING: Ekspos amUi ke window agar semua tombol onclick di HTML bisa mengaksesnya!
   const amUi = window.amUi = {
     filterGrup: 'ALL',
     search: '',
     parsedPreview: null,
-    planDate: new Date().toISOString().slice(0, 10),
+    planDate: localYmd(),
+    planEndDate: localYmd(),
     selectedActId: 'BASIC_CONDITION',
-    stdTab: 'activities' // activities | params | gsheet
+    stdTab: 'activities', // activities | rules | params | gsheet
+    schedFilter: 'UPCOMING', // TODAY | UPCOMING | ALL
+    schedGrup: 'ALL',
+    schedSearch: ''
   };
 
-  window.amSelectActivity = function (actId) {
-    amUi.selectedActId = actId;
-    renderCurrentView();
-  };
-
-  window.amSelectStdTab = function (tabName) {
-    amUi.stdTab = tabName;
-    renderCurrentView();
-  };
-
-  window.amSetFilterGrup = function (g) {
-    amUi.filterGrup = g;
-    renderCurrentView();
-  };
+  window.amSelectActivity = function (actId) { amUi.selectedActId = actId; renderCurrentView(); };
+  window.amSelectStdTab = function (tabName) { amUi.stdTab = tabName; renderCurrentView(); };
+  window.amSetFilterGrup = function (g) { amUi.filterGrup = g; renderCurrentView(); };
+  window.amSetSchedFilter = function (f) { amUi.schedFilter = f; renderCurrentView(); };
 
   let amExecDraft = null;
   const pendingAmIds = new Set();
@@ -267,7 +417,7 @@
   }
 
   // =========================================================================
-  // 2. SUPABASE REAL-TIME SYNC
+  // 2. SUPABASE REAL-TIME SYNC (+ SUPPORT DELETE TIKET OLEH ADMIN)
   // =========================================================================
   function makeAmId() {
     return typeof makeUniqueTicketId === 'function'
@@ -276,7 +426,10 @@
   }
 
   function sortAmDesc(arr) {
-    return (arr || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return (arr || []).slice().sort((a, b) => {
+      if ((a.planDate || '') !== (b.planDate || '')) return (b.planDate || '').localeCompare(a.planDate || '');
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
   }
 
   async function pushAmTicket(ticket) {
@@ -319,6 +472,14 @@
     }
   }
 
+  async function deleteAmTicketFromCloud(id) {
+    state.amTickets = state.amTickets.filter(x => x.id !== id);
+    safeSet(AM_KEYS.TICKETS, state.amTickets);
+    if (typeof sbClient !== 'undefined' && sbClient) {
+      try { await sbClient.from('am_tickets').delete().eq('id', id); } catch {}
+    }
+  }
+
   async function pullAmTickets() {
     if (typeof sbClient === 'undefined' || !sbClient) return;
     try {
@@ -327,14 +488,12 @@
       const map = new Map();
       data.forEach(r => { if (r.data && r.data.id) map.set(r.data.id, r.data); });
       state.amTickets.forEach(t => { if (t && pendingAmIds.has(t.id)) map.set(t.id, t); });
-      if (map.size > 0) {
-        const merged = sortAmDesc([...map.values()]);
-        const oldSig = state.amTickets.map(t => `${t.id}:${t.status}:${t.executorName}:${(t.assistExecutors || []).join(',')}:${t.helpRequested}`).join('|');
-        const newSig = merged.map(t => `${t.id}:${t.status}:${t.executorName}:${(t.assistExecutors || []).join(',')}:${t.helpRequested}`).join('|');
-        state.amTickets = merged;
-        safeSet(AM_KEYS.TICKETS, state.amTickets);
-        if (oldSig !== newSig && typeof refreshUiSafely === 'function') refreshUiSafely();
-      }
+      const merged = sortAmDesc([...map.values()]);
+      const oldSig = state.amTickets.map(t => `${t.id}:${t.planDate}:${t.shiftCode}:${t.status}:${t.executorName}:${(t.assistExecutors || []).join(',')}:${t.helpRequested}`).join('|');
+      const newSig = merged.map(t => `${t.id}:${t.planDate}:${t.shiftCode}:${t.status}:${t.executorName}:${(t.assistExecutors || []).join(',')}:${t.helpRequested}`).join('|');
+      state.amTickets = merged;
+      safeSet(AM_KEYS.TICKETS, state.amTickets);
+      if (oldSig !== newSig && typeof refreshUiSafely === 'function') refreshUiSafely();
     } catch {}
   }
 
@@ -367,7 +526,11 @@
       amChannel = sbClient
         .channel('lumaint-am-rt-' + Math.random().toString(36).slice(2, 6))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'am_tickets' }, payload => {
-          if (payload.new?.data) {
+          if (payload.eventType === 'DELETE' && payload.old?.id) {
+            state.amTickets = state.amTickets.filter(x => x.id !== payload.old.id);
+            safeSet(AM_KEYS.TICKETS, state.amTickets);
+            if (typeof refreshUiSafely === 'function') refreshUiSafely();
+          } else if (payload.new?.data) {
             const t = payload.new.data;
             state.amTickets = sortAmDesc([t, ...state.amTickets.filter(x => x.id !== t.id)]);
             safeSet(AM_KEYS.TICKETS, state.amTickets);
@@ -396,7 +559,7 @@
   };
 
   // =========================================================================
-  // 3. GENERATOR POIN STANDAR DINAMIS (NOZZLE AKTIF ATAU LIST BAGIAN MESIN)
+  // 3. GENERATOR POIN STANDAR DINAMIS
   // =========================================================================
   function getActivityDef(amType) {
     return state.amConfig.activityTypes.find(a => a.id === amType) || state.amConfig.activityTypes[0];
@@ -448,13 +611,27 @@
   }
 
   // =========================================================================
-  // 4. ROLLING MO MINGGUAN & PARSER EXCEL/PDF PLANNING
+  // 4. MESIN RULE-ENGINE GENERATOR (BERDASARKAN PARAMETER ADMIN!)
   // =========================================================================
   function getWeekIndex(dateStr) {
     const target = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
     const anchor = new Date((state.amConfig.anchorMonday || '2026-12-14') + 'T00:00:00');
     const diffDays = Math.floor((getMondayOfDate(target) - getMondayOfDate(anchor)) / 86400000);
     return Math.max(0, Math.floor(diffDays / 7));
+  }
+
+  function getCandidatesForGroupRole(grup, targetRole) {
+    return state.users.filter(u => {
+      const r = getNormalizedRole(u);
+      if (r !== 'OPERATOR' && r !== 'MO') return false;
+      if (targetRole === 'MO' && r !== 'MO') return false;
+      if (targetRole === 'OP' && r !== 'OPERATOR') return false;
+      const sameGrup = (u.grup || '').toUpperCase() === (grup || '').toUpperCase();
+      const ov = state.rosterOverrides[u.idUser] || {};
+      const isOtHere = ov.status === 'OT' && (ov.otGrup || '').toUpperCase() === (grup || '').toUpperCase();
+      if (ov.status === 'CUTI') return false;
+      return sameGrup || isOtHere;
+    });
   }
 
   function getSuggestedRollingMo(grup, dateStr, machineIdx = 0) {
@@ -474,23 +651,114 @@
     return map[shiftCode] || 'A';
   }
 
+  function getMachinesMatchingRule(rule) {
+    const all = state.amConfig.machines || [];
+    const sc = rule.machineScope || 'ALL';
+    if (sc === 'FLAG_ORING_SHIFTLY') return all.filter(m => m.oringShiftly);
+    if (sc === 'FLAG_ROLLING_MO') return all.filter(m => m.oringWeeklyMo);
+    if (sc === 'FLAG_TEFLON_2W') return all.filter(m => m.teflon2Weekly);
+    if (sc === 'FLAG_BASIC') return all.filter(m => m.basicInspection);
+    if (sc === 'CUSTOM') {
+      const set = new Set((rule.customMachines || []).map(x => x.toUpperCase()));
+      return all.filter(m => set.has(m.code.toUpperCase()));
+    }
+    return all;
+  }
+
+  function doesCalendarRuleMatchDate(rule, dateStr) {
+    const dt = new Date(dateStr + 'T08:00:00');
+    if (isNaN(dt.getTime())) return false;
+    const dow = dt.getDay(); // 0=Minggu, 1=Senin ... 6=Sabtu
+    const dom = dt.getDate(); // 1..31
+    const wkIdx = getWeekIndex(dateStr);
+
+    if (rule.freqType === 'DAILY') {
+      // Jika Minggu libur dan tidak dicentang di daysOfWeek, hormati pilihan hari
+      if (Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length) return rule.daysOfWeek.includes(dow);
+      return dow !== 0;
+    }
+    if (rule.freqType === 'WEEKLY') {
+      const days = Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length ? rule.daysOfWeek : [1];
+      return days.includes(dow);
+    }
+    if (rule.freqType === 'BIWEEKLY') {
+      const days = Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length ? rule.daysOfWeek : [1];
+      return (wkIdx % 2 === 1) && days.includes(dow);
+    }
+    if (rule.freqType === 'MONTHLY_DATES') {
+      const dates = (rule.datesOfMonth || []).map(Number).filter(Boolean);
+      return dates.includes(dom);
+    }
+    return false;
+  }
+
+  // Jalankan semua aturan kalender (DAILY / WEEKLY / BIWEEKLY / MONTHLY_DATES) pada 1 tanggal
+  function evaluateCalendarRulesForDate(planDate, { forFileUpload = false, onlyRuleIds = null } = {}) {
+    const drafts = [];
+    const rules = (state.amConfig.generatorRules || []).filter(r => {
+      if (!r.enabled) return false;
+      if (!['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY_DATES'].includes(r.freqType)) return false;
+      if (onlyRuleIds && !onlyRuleIds.includes(r.id)) return false;
+      if (forFileUpload && !r.includeInFileUpload) return false;
+      if (!forFileUpload && !onlyRuleIds && !r.includeInRoutineBtn) return false;
+      return doesCalendarRuleMatchDate(r, planDate);
+    });
+
+    rules.forEach(rule => {
+      const act = getActivityDef(rule.activityId);
+      if (!act) return;
+      const machs = getMachinesMatchingRule(rule);
+      const shifts = Array.isArray(rule.shifts) && rule.shifts.length ? rule.shifts : ['S1'];
+      shifts.forEach(sh => {
+        const grup = getGroupForShiftOnDate(sh, planDate);
+        machs.forEach((cfg, mIdx) => {
+          const sugMo = getSuggestedRollingMo(grup, planDate, mIdx);
+          const tRole = rule.targetRole || act.defaultTargetRole || 'MO';
+          const ptCount = act.mode === 'NOZZLE' ? (cfg.activeNozzles || 8) : (act.points?.length || 1);
+          drafts.push({
+            ruleId: rule.id,
+            ruleName: rule.name,
+            amType: act.id,
+            typeLabel: act.label,
+            targetRole: tRole,
+            planDate,
+            shiftCode: sh,
+            grup,
+            machineName: cfg.code,
+            activeNozzles: cfg.activeNozzles || 0,
+            suggestedMo: sugMo,
+            directAssignee: rule.autoAssignRollingMo && sugMo ? `${sugMo}|MO` : '',
+            detail: `[${rule.name}] ${act.label} mesin ${cfg.code} (${ptCount} ${act.mode === 'NOZZLE' ? 'Nozzle' : 'Poin'} wajib foto B/A).`
+          });
+        });
+      });
+    });
+
+    return drafts;
+  }
+
   const IND_MONTHS = {
     JANUARI: '01', FEBRUARI: '02', MARET: '03', APRIL: '04', MEI: '05', JUNI: '06',
     JULI: '07', AGUSTUS: '08', SEPTEMBER: '09', OKTOBER: '10', NOVEMBER: '11', DESEMBER: '12'
   };
 
-  function extractDateFromText(txt) {
-    const m = String(txt || '').toUpperCase().match(/(\d{1,2})\s+(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(\d{4})/);
+  function extractDateFromText(txt, fallbackDate) {
+    // Cari tanggal spesifik (misal: "PLANNING : Selasa , 22 DESEMBER 2026" atau "30 NOVEMBER 2026")
+    const up = String(txt || '').toUpperCase();
+    // Abaikan baris "Tgl.Berlaku : 12 Februari 2025" agar tidak salah ambil tanggal dokumen SOP!
+    const cleaned = up.replace(/TGL\.?\s*BERLAKU[^\n]*/g, '');
+    const m = cleaned.match(/(\d{1,2})\s+(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(\d{4})/);
     if (m) return `${m[3]}-${IND_MONTHS[m[2]]}-${String(m[1]).padStart(2, '0')}`;
-    return amUi.planDate || new Date().toISOString().slice(0, 10);
+    // Cek juga pola rentang seperti "30 NOVEMBER - 05 DESEMBER 2026" -> ambil tanggal awal
+    const mRange = cleaned.match(/(\d{1,2})\s+(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s*-\s*\d{1,2}\s+[A-Z]+\s+(\d{4})/);
+    if (mRange) return `${mRange[3]}-${IND_MONTHS[mRange[2]]}-${String(mRange[1]).padStart(2, '0')}`;
+    return fallbackDate || amUi.planDate || localYmd();
   }
 
-  function parseMatrixRowsToTickets(rows2D, sourceFileName) {
-    const flatText = rows2D.map(r => r.join(' ')).join('\n');
-    const planDate = extractDateFromText(flatText);
-    const wkIdx = getWeekIndex(planDate);
-    const isBiweeklyTeflonWeek = (wkIdx % 2 === 1);
-    const dayOfWeek = new Date(planDate + 'T08:00:00').getDay();
+  // Evaluasi 1 lembar matriks Planning Produksi dengan Aturan Generator Admin
+  function parseMatrixRowsWithAdminRules(rows2D, fallbackDate) {
+    const flatText = rows2D.slice(0, 15).map(r => r.join(' ')).join('\n');
+    const planDate = extractDateFromText(flatText, fallbackDate);
 
     let s1Col = 2, s2Col = 8, s3Col = 14, machineCol = 1;
     rows2D.slice(0, 12).forEach(row => {
@@ -502,6 +770,11 @@
         if (v.includes('SHIFT 3') || v === 'SHIFT3') s3Col = idx;
       });
     });
+
+    const activePlanRules = (state.amConfig.generatorRules || []).filter(r => r.enabled && r.includeInFileUpload);
+    const runningRules = activePlanRules.filter(r => r.freqType === 'PLAN_RUNNING_SHIFT');
+    const prepRules = activePlanRules.filter(r => r.freqType === 'PLAN_PREP_NEXT');
+    const ketRules = activePlanRules.filter(r => r.freqType === 'PLAN_KETERANGAN');
 
     const draftTickets = [];
     const keteranganNotes = [];
@@ -539,156 +812,192 @@
         { code: 'S3', info: s3Info, grup: getGroupForShiftOnDate('S3', planDate) }
       ];
 
-      if (cfg.oringShiftly) {
-        const act = getActivityDef('ORING_SHIFTLY');
+      // 1. Jalankan semua Rule bertipe PLAN_RUNNING_SHIFT yang sesuai dengan mesin & shift ini
+      runningRules.forEach(rule => {
+        const allowedMachs = getMachinesMatchingRule(rule);
+        if (!allowedMachs.some(m => m.code === cfg.code)) return;
+        const act = getActivityDef(rule.activityId);
+        if (!act) return;
         shiftsRun.forEach((sh, idx) => {
           if (!sh.info) return;
+          if (Array.isArray(rule.shifts) && rule.shifts.length && !rule.shifts.includes(sh.code)) return;
+          const sugMo = getSuggestedRollingMo(sh.grup, planDate, idx);
           draftTickets.push({
-            amType: 'ORING_SHIFTLY',
+            ruleId: rule.id,
+            ruleName: rule.name,
+            amType: act.id,
             typeLabel: act.label,
-            targetRole: act.defaultTargetRole || 'MO',
+            targetRole: rule.targetRole || act.defaultTargetRole || 'MO',
             planDate,
             shiftCode: sh.code,
             grup: sh.grup,
             machineName: cfg.code,
             activeNozzles: cfg.activeNozzles || 8,
-            suggestedMo: getSuggestedRollingMo(sh.grup, planDate, idx),
-            detail: `Mesin aktif ${sh.code} (${sh.info}). Wajib dokumentasi Before/After seluruh ${cfg.activeNozzles} nozzle aktif.`
+            suggestedMo: sugMo,
+            directAssignee: rule.autoAssignRollingMo && sugMo ? `${sugMo}|MO` : '',
+            detail: `Mesin aktif ${sh.code} (${sh.info}). ${act.label}.`
           });
         });
-      }
+      });
 
-      const prepAct = getActivityDef('PERSIAPAN_MESIN');
-      if (!s1Info && s2Info) {
-        const prepGrup = getGroupForShiftOnDate('S1', planDate);
-        draftTickets.push({
-          amType: 'PERSIAPAN_MESIN',
-          typeLabel: prepAct.label,
-          targetRole: prepAct.defaultTargetRole || 'OP_MO',
-          planDate,
-          shiftCode: 'S1',
-          grup: prepGrup,
-          machineName: cfg.code,
-          activeNozzles: cfg.activeNozzles || 0,
-          suggestedMo: getSuggestedRollingMo(prepGrup, planDate, 1),
-          detail: `Persiapan start produksi Shift 2 (${s2Info}). Wajib dokumentasi ${prepAct.points.length} poin persiapan.`
-        });
-      }
-      if (!s2Info && s3Info) {
-        const prepGrup = getGroupForShiftOnDate('S2', planDate);
-        draftTickets.push({
-          amType: 'PERSIAPAN_MESIN',
-          typeLabel: prepAct.label,
-          targetRole: prepAct.defaultTargetRole || 'OP_MO',
-          planDate,
-          shiftCode: 'S2',
-          grup: prepGrup,
-          machineName: cfg.code,
-          activeNozzles: cfg.activeNozzles || 0,
-          suggestedMo: getSuggestedRollingMo(prepGrup, planDate, 2),
-          detail: `Persiapan start produksi Shift 3 (${s3Info}). Wajib dokumentasi ${prepAct.points.length} poin persiapan.`
-        });
-      }
-    });
+      // 2. Jalankan semua Rule bertipe PLAN_PREP_NEXT (Transisi mesin off -> shift berikutnya jalan)
+      prepRules.forEach(rule => {
+        const allowedMachs = getMachinesMatchingRule(rule);
+        if (!allowedMachs.some(m => m.code === cfg.code)) return;
+        const act = getActivityDef(rule.activityId);
+        if (!act) return;
 
-    keteranganNotes.forEach((note, idx) => {
-      if (/AM\b|TEFLON|ORING|O-RING|NOZZLE|MAINTENANCE/i.test(note)) {
-        const matched = matchMachineConfig(note);
-        const g = getGroupForShiftOnDate('S1', planDate);
-        const act = getActivityDef('AM_KETERANGAN');
-        draftTickets.push({
-          amType: 'AM_KETERANGAN',
-          typeLabel: act.label,
-          targetRole: act.defaultTargetRole || 'MO',
-          planDate,
-          shiftCode: 'S1',
-          grup: g,
-          machineName: matched ? matched.code : 'MESIN SESUAI KETERANGAN',
-          activeNozzles: matched ? matched.activeNozzles : 8,
-          suggestedMo: getSuggestedRollingMo(g, planDate, idx),
-          detail: `Instruksi Planning: "${note}"`
-        });
-      }
-    });
-
-    if (dayOfWeek === 1 || dayOfWeek === 2) {
-      const rollAct = getActivityDef('ROLLING_MINGGUAN');
-      const tefAct = getActivityDef('TEFLON_2MINGGUAN');
-      state.amConfig.machines.forEach((cfg, mIdx) => {
-        const g = getGroupForShiftOnDate('S1', planDate);
-        if (cfg.oringWeeklyMo) {
+        if (!s1Info && s2Info && (!rule.shifts?.length || rule.shifts.includes('S1'))) {
+          const prepGrup = getGroupForShiftOnDate('S1', planDate);
+          const sugMo = getSuggestedRollingMo(prepGrup, planDate, 1);
           draftTickets.push({
-            amType: 'ROLLING_MINGGUAN',
-            typeLabel: rollAct.label,
-            targetRole: rollAct.defaultTargetRole || 'MO',
+            ruleId: rule.id,
+            ruleName: rule.name,
+            amType: act.id,
+            typeLabel: act.label,
+            targetRole: rule.targetRole || act.defaultTargetRole || 'OP_MO',
             planDate,
             shiftCode: 'S1',
-            grup: g,
+            grup: prepGrup,
             machineName: cfg.code,
-            activeNozzles: cfg.activeNozzles || 8,
-            suggestedMo: getSuggestedRollingMo(g, planDate, mIdx),
-            detail: `Jadwal Rolling MO 1 Minggu 1x (${cfg.activeNozzles} Nozzle Aktif wajib dokumentasi Before/After).`
+            activeNozzles: cfg.activeNozzles || 0,
+            suggestedMo: sugMo,
+            directAssignee: rule.autoAssignRollingMo && sugMo ? `${sugMo}|MO` : '',
+            detail: `Persiapan start produksi Shift 2 (${s2Info}).`
           });
         }
-        if (cfg.teflon2Weekly && isBiweeklyTeflonWeek) {
+        if (!s2Info && s3Info && (!rule.shifts?.length || rule.shifts.includes('S2'))) {
+          const prepGrup = getGroupForShiftOnDate('S2', planDate);
+          const sugMo = getSuggestedRollingMo(prepGrup, planDate, 2);
           draftTickets.push({
-            amType: 'TEFLON_2MINGGUAN',
-            typeLabel: tefAct.label,
-            targetRole: tefAct.defaultTargetRole || 'MO',
+            ruleId: rule.id,
+            ruleName: rule.name,
+            amType: act.id,
+            typeLabel: act.label,
+            targetRole: rule.targetRole || act.defaultTargetRole || 'OP_MO',
             planDate,
-            shiftCode: 'S1',
-            grup: g,
+            shiftCode: 'S2',
+            grup: prepGrup,
             machineName: cfg.code,
-            activeNozzles: cfg.activeNozzles || 8,
-            suggestedMo: getSuggestedRollingMo(g, planDate, mIdx + 1),
-            detail: `Jadwal 2 Mingguan: Penggantian Teflon rutin mesin ${cfg.code} (${tefAct.points.length} poin standar).`
+            activeNozzles: cfg.activeNozzles || 0,
+            suggestedMo: sugMo,
+            directAssignee: rule.autoAssignRollingMo && sugMo ? `${sugMo}|MO` : '',
+            detail: `Persiapan start produksi Shift 3 (${s3Info}).`
           });
         }
       });
-    }
+    });
 
-    return { sourceFileName, planDate, isBiweeklyTeflonWeek, keteranganNotes, tickets: draftTickets };
+    // 3. Jalankan Rule bertipe PLAN_KETERANGAN
+    ketRules.forEach(rule => {
+      const act = getActivityDef(rule.activityId);
+      if (!act) return;
+      keteranganNotes.forEach((note, idx) => {
+        // Pisahkan jika 1 sel keterangan berisi beberapa kalimat dipisah titik koma
+        note.split(/[;\n]+/).map(s => s.trim()).filter(Boolean).forEach(part => {
+          if (!/AM\b|TEFLON|ORING|O-RING|NOZZLE|MAINTENANCE|SETTING/i.test(part)) return;
+          const matched = matchMachineConfig(part);
+          if (!matched && !/AM\b|TEFLON|ORING/i.test(part)) return;
+          const shMatch = part.match(/SHIFT\s*([123])/i);
+          const sh = shMatch ? `S${shMatch[1]}` : (rule.shifts?.[0] || 'S1');
+          const g = getGroupForShiftOnDate(sh, planDate);
+          const sugMo = getSuggestedRollingMo(g, planDate, idx);
+          draftTickets.push({
+            ruleId: rule.id,
+            ruleName: rule.name,
+            amType: act.id,
+            typeLabel: act.label,
+            targetRole: rule.targetRole || act.defaultTargetRole || 'MO',
+            planDate,
+            shiftCode: sh,
+            grup: g,
+            machineName: matched ? matched.code : 'MESIN SESUAI KETERANGAN',
+            activeNozzles: matched ? matched.activeNozzles : 8,
+            suggestedMo: sugMo,
+            directAssignee: rule.autoAssignRollingMo && sugMo ? `${sugMo}|MO` : '',
+            detail: `Keterangan Planning: "${part}"`
+          });
+        });
+      });
+    });
+
+    // 4. Jalankan juga Rule Kalender Admin yang dicentang "Aktif saat Upload File" untuk tanggal planning tersebut
+    const calDrafts = evaluateCalendarRulesForDate(planDate, { forFileUpload: true });
+    draftTickets.push(...calDrafts);
+
+    return { planDate, keteranganNotes, tickets: draftTickets };
+  }
+
+  function deduplicateDrafts(tickets) {
+    const seen = new Set();
+    return tickets.filter(d => {
+      const k = `${d.planDate}|${d.shiftCode}|${d.machineName}|${d.amType}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
   }
 
   window.amHandleScheduleFile = async function (e) {
     const file = e.target.files[0];
     if (!file) return;
     const ext = file.name.split('.').pop().toLowerCase();
-    showToast(`Membaca file ${file.name}...`, 'info');
+    showToast(`Membaca file ${file.name} sesuai Parameter Generator...`, 'info');
     try {
-      let rows2D = [];
+      let allDrafts = [];
+      let allNotes = [];
+      let detectedDates = [];
+
       if (['xlsx', 'xls', 'csv'].includes(ext)) {
         const XLSX = await ensureXlsxLib();
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        rows2D = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
 
-        const hdr = (rows2D[0] || []).map(x => String(x || '').toUpperCase());
+        // Cek sheet pertama apakah format Template Jadwal AM Langsung
+        const firstRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const hdr = (firstRows[0] || []).map(x => String(x || '').toUpperCase());
         if (hdr.includes('KEGIATAN') || hdr.includes('KODE_KEGIATAN')) {
-          const simpleDrafts = rows2D.slice(1).filter(r => r[0] && r[1]).map((r, idx) => {
+          const simpleDrafts = firstRows.slice(1).filter(r => r[0] && r[1]).map((r, idx) => {
             const mCfg = matchMachineConfig(r[0]);
             const act = state.amConfig.activityTypes.find(a => a.id === String(r[1]).toUpperCase() || a.label.toUpperCase() === String(r[1]).toUpperCase()) || getActivityDef('BASIC_CONDITION');
+            const dt = r[5] || amUi.planDate;
             const sh = String(r[2] || 'S1').toUpperCase();
-            const gr = String(r[3] || getGroupForShiftOnDate(sh, amUi.planDate)).toUpperCase();
+            const gr = String(r[3] || getGroupForShiftOnDate(sh, dt)).toUpperCase();
+            const sugMo = getSuggestedRollingMo(gr, dt, idx);
             return {
               amType: act.id,
               typeLabel: act.label,
               targetRole: String(r[4] || act.defaultTargetRole || 'MO').toUpperCase(),
-              planDate: r[5] || amUi.planDate,
+              planDate: dt,
               shiftCode: sh,
               grup: gr,
               machineName: mCfg ? mCfg.code : String(r[0]),
               activeNozzles: mCfg ? mCfg.activeNozzles : Number(r[6] || 8),
-              suggestedMo: getSuggestedRollingMo(gr, amUi.planDate, idx),
+              suggestedMo: sugMo,
+              directAssignee: r[8] ? `${r[8]}|MO` : '',
               detail: String(r[7] || act.stdCondition)
             };
           });
-          amUi.parsedPreview = { sourceFileName: file.name, planDate: amUi.planDate, isBiweeklyTeflonWeek: false, keteranganNotes: ['Template Jadwal AM'], tickets: simpleDrafts };
+          amUi.parsedPreview = { sourceFileName: file.name, planDate: amUi.planDate, keteranganNotes: ['Template Jadwal AM'], tickets: simpleDrafts };
           renderCurrentView();
           showToast(`${simpleDrafts.length} jadwal AM terbaca!`);
+          e.target.value = '';
           return;
         }
+
+        // Baca SEMUA sheet di dalam file Excel Planning (mendukung file planning mingguan 6 sheet!)
+        const fallbackFromName = extractDateFromText(file.name, amUi.planDate);
+        wb.SheetNames.forEach((shName, sIdx) => {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[shName], { header: 1, defval: '' });
+          if (rows.length < 5) return;
+          const fbDate = extractDateFromText(shName, fallbackFromName);
+          const res = parseMatrixRowsWithAdminRules(rows, fbDate);
+          if (res.tickets.length || sIdx === 0) {
+            detectedDates.push(res.planDate);
+            allNotes.push(...res.keteranganNotes);
+            allDrafts.push(...res.tickets);
+          }
+        });
       } else if (ext === 'pdf') {
         const pdfjsLib = await ensurePdfLib();
         const buf = await file.arrayBuffer();
@@ -702,69 +1011,117 @@
             if (!yMap.has(y)) yMap.set(y, []);
             yMap.get(y).push({ x: it.transform[4], str: it.str });
           });
+          const pageRows = [];
           [...yMap.entries()].sort((a, b) => b[0] - a[0]).forEach(([, items]) => {
             const sorted = items.sort((a, b) => a.x - b.x).map(i => i.str.trim()).filter(Boolean);
-            if (sorted.length) rows2D.push(sorted);
+            if (sorted.length) pageRows.push(sorted);
           });
+          const res = parseMatrixRowsWithAdminRules(pageRows, extractDateFromText(file.name, amUi.planDate));
+          if (res.tickets.length || p === 1) {
+            detectedDates.push(res.planDate);
+            allNotes.push(...res.keteranganNotes);
+            allDrafts.push(...res.tickets);
+          }
         }
       } else {
         return showToast('Gunakan file .xlsx, .csv, atau .pdf!', 'error');
       }
 
-      amUi.parsedPreview = parseMatrixRowsToTickets(rows2D, file.name);
-      amUi.planDate = amUi.parsedPreview.planDate;
+      const cleanTickets = deduplicateDrafts(allDrafts);
+      const uniqDates = [...new Set(detectedDates)].sort();
+      amUi.parsedPreview = {
+        sourceFileName: file.name,
+        planDate: uniqDates.length > 1 ? `${uniqDates[0]} s/d ${uniqDates[uniqDates.length - 1]}` : (uniqDates[0] || amUi.planDate),
+        keteranganNotes: [...new Set(allNotes)],
+        tickets: cleanTickets
+      };
       renderCurrentView();
-      showToast(`Berhasil mengekstrak ${amUi.parsedPreview.tickets.length} rencana tiket AM!`);
+      showToast(`Diekstrak ${cleanTickets.length} tiket AM sesuai Parameter Generator Admin!`);
     } catch (err) {
       showToast('Gagal membaca file: ' + (err.message || err), 'error');
+    } finally {
+      e.target.value = '';
     }
   };
 
-  window.amQuickGenerateRoutine = function (actId) {
-    const planDate = document.getElementById('amPlanDateInput')?.value || amUi.planDate;
-    amUi.planDate = planDate;
-    const shiftInfo = getActiveShiftInfo();
-    const sCode = shiftInfo.code === 'OFF' ? 'S1' : shiftInfo.code;
-    const grup = getGroupForShiftOnDate(sCode, planDate);
-    const act = getActivityDef(actId);
+  // Generator Rutin Berbasis Parameter Admin (Mendukung rentang Dari Tanggal s/d Sampai Tanggal!)
+  window.amRunAdminRuleGenerator = function (specificRuleId = '') {
+    const startStr = document.getElementById('amPlanDateInput')?.value || amUi.planDate;
+    const endStr = document.getElementById('amPlanEndDateInput')?.value || startStr;
+    amUi.planDate = startStr;
+    amUi.planEndDate = endStr < startStr ? startStr : endStr;
 
-    const drafts = [];
-    state.amConfig.machines.forEach((cfg, idx) => {
-      if (actId === 'BASIC_CONDITION' && !cfg.basicInspection) return;
-      if (actId === 'ROLLING_MINGGUAN' && !cfg.oringWeeklyMo && !cfg.teflon2Weekly) return;
-      const ptCount = act.mode === 'NOZZLE' ? (cfg.activeNozzles || 8) : (act.points?.length || 1);
-      drafts.push({
-        amType: act.id,
-        typeLabel: act.label,
-        targetRole: act.defaultTargetRole || 'OP_MO',
-        planDate,
-        shiftCode: sCode,
-        grup,
-        machineName: cfg.code,
-        activeNozzles: cfg.activeNozzles || 0,
-        suggestedMo: getSuggestedRollingMo(grup, planDate, idx),
-        detail: `${act.label} pada ${cfg.code} (Wajib dokumentasi Before/After ${ptCount} ${act.mode === 'NOZZLE' ? 'Nozzle' : 'Bagian'}).`
+    const startDt = new Date(amUi.planDate + 'T08:00:00');
+    const endDt = new Date(amUi.planEndDate + 'T08:00:00');
+    const diffDays = Math.min(31, Math.max(0, Math.round((endDt - startDt) / 86400000)));
+
+    let allDrafts = [];
+    for (let i = 0; i <= diffDays; i++) {
+      const cur = new Date(startDt);
+      cur.setDate(cur.getDate() + i);
+      const dStr = localYmd(cur);
+      const dayDrafts = evaluateCalendarRulesForDate(dStr, {
+        forFileUpload: false,
+        onlyRuleIds: specificRuleId ? [specificRuleId] : null
       });
-    });
+      allDrafts.push(...dayDrafts);
+    }
 
+    allDrafts = deduplicateDrafts(allDrafts);
     amUi.parsedPreview = {
-      sourceFileName: `Generator: ${act.label}`,
-      planDate,
-      isBiweeklyTeflonWeek: getWeekIndex(planDate) % 2 === 1,
+      sourceFileName: specificRuleId
+        ? `Rule: ${(state.amConfig.generatorRules.find(r => r.id === specificRuleId)?.name) || specificRuleId}`
+        : `Generator Parameter Admin (${amUi.planDate}${diffDays > 0 ? ' s/d ' + amUi.planEndDate : ''})`,
+      planDate: diffDays > 0 ? `${amUi.planDate} s/d ${amUi.planEndDate}` : amUi.planDate,
       keteranganNotes: [],
-      tickets: drafts
+      tickets: allDrafts
     };
     renderCurrentView();
-    showToast(`${drafts.length} draft tiket siap diterbitkan!`);
+    if (!allDrafts.length) {
+      showToast('Tidak ada aturan yang cocok pada tanggal/hari tersebut. Cek pengaturan Hari/Tanggal di Parameter Generator.', 'info');
+    } else {
+      showToast(`${allDrafts.length} draft jadwal berhasil disusun! Anda bisa pilih/ganti MO sebelum terbit.`);
+    }
+  };
+
+  // Ubah field pada item Preview sebelum diterbitkan (termasuk ganti nama MO langsung, tanggal, shift!)
+  window.amUpdateDraftField = function (idx, field, val) {
+    if (!amUi.parsedPreview || !amUi.parsedPreview.tickets[idx]) return;
+    const item = amUi.parsedPreview.tickets[idx];
+    item[field] = val;
+    if (field === 'planDate' || field === 'shiftCode') {
+      item.grup = getGroupForShiftOnDate(item.shiftCode, item.planDate);
+      item.suggestedMo = getSuggestedRollingMo(item.grup, item.planDate, idx);
+      renderCurrentView();
+    }
+  };
+
+  // Terapkan Auto-Assign Rolling MO ke seluruh baris preview sekaligus (1 klik untuk Admin)
+  window.amApplyRollingMoToAllPreview = function () {
+    if (!amUi.parsedPreview) return;
+    amUi.parsedPreview.tickets.forEach(d => {
+      if (d.suggestedMo && (d.targetRole === 'MO' || d.targetRole === 'OP_MO')) {
+        d.directAssignee = `${d.suggestedMo}|MO`;
+      }
+    });
+    renderCurrentView();
+    showToast('Seluruh baris preview diisi dengan nama Rolling MO masing-masing grup!');
+  };
+
+  window.amClearAllPreviewAssignee = function () {
+    if (!amUi.parsedPreview) return;
+    amUi.parsedPreview.tickets.forEach(d => { d.directAssignee = ''; });
+    renderCurrentView();
+    showToast('Dikembalikan ke mode Assign oleh Staff.', 'info');
   };
 
   window.amDownloadExcelTemplate = function () {
     const csv = [
-      'MESIN,KODE_KEGIATAN,SHIFT,GRUP,TARGET_ROLE,TANGGAL,JUMLAH_NOZZLE,DETAIL_INSTRUKSI',
-      `"AR60PM2 18","ORING_SHIFTLY","S1","A","MO","${amUi.planDate}","12","Penggantian & cek O-Ring 12 Nozzle aktif"`,
-      `"APL4S 23 8L","TEFLON_2MINGGUAN","S1","A","MO","${amUi.planDate}","8","Ganti teflon seal head rutin"`,
-      `"XIANFEI 05","BASIC_CONDITION","S2","C","OP_MO","${amUi.planDate}","12","Pengecekan 8 bagian Basic Condition Mesin"`,
-      `"APL4S 31 6L","PERSIAPAN_MESIN","S1","A","OP","${amUi.planDate}","6","Persiapan start produksi Shift 2"`
+      'MESIN,KODE_KEGIATAN,SHIFT,GRUP,TARGET_ROLE,TANGGAL,JUMLAH_NOZZLE,DETAIL_INSTRUKSI,NAMA_MO_OPSIONAL',
+      `"AR60PM2 18","ORING_SHIFTLY","S1","A","MO","${amUi.planDate}","12","Penggantian & cek O-Ring 12 Nozzle aktif",""`,
+      `"APL4S 23 8L","TEFLON_2MINGGUAN","S1","A","MO","${amUi.planDate}","8","Ganti teflon seal head rutin",""`,
+      `"XIANFEI 05","BASIC_CONDITION","S2","C","OP_MO","${amUi.planDate}","12","Pengecekan 8 bagian Basic Condition Mesin",""`,
+      `"APL4S 31 6L","PERSIAPAN_MESIN","S1","A","OP","${amUi.planDate}","6","Persiapan start produksi Shift 2",""`
     ].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -779,6 +1136,21 @@
   };
 
   function createTicketObject(d, sourceName) {
+    let status = 'UNASSIGNED';
+    let execName = '';
+    let execRole = '';
+    let assignedBy = '';
+
+    if (d.directAssignee && d.directAssignee.includes('|')) {
+      const [nm, rl] = d.directAssignee.split('|');
+      if (nm) {
+        status = 'ASSIGNED';
+        execName = nm;
+        execRole = rl || 'MO';
+        assignedBy = state.currentUser?.idUser || 'Admin';
+      }
+    }
+
     const base = {
       id: makeAmId(),
       createdAt: new Date().toISOString(),
@@ -794,10 +1166,10 @@
       activeNozzles: Number(d.activeNozzles) || 0,
       suggestedMo: d.suggestedMo || '',
       detail: d.detail,
-      status: 'UNASSIGNED',
-      assignedBy: '',
-      executorName: '',
-      executorRole: '',
+      status,
+      assignedBy,
+      executorName: execName,
+      executorRole: execRole,
       assistExecutors: [],
       startedAt: '',
       finishedAt: '',
@@ -829,36 +1201,74 @@
   window.amPublishDraftTickets = async function () {
     if (!amUi.parsedPreview || !amUi.parsedPreview.tickets.length) return;
     const list = amUi.parsedPreview.tickets;
-    showToast(`Menerbitkan ${list.length} tiket AM...`, 'info');
+    showToast(`Menyimpan ${list.length} jadwal tiket AM...`, 'info');
+    let todayCount = 0, futureCount = 0;
+
     for (const d of list) {
       const t = createTicketObject(d, amUi.parsedPreview.sourceFileName);
+      if (isTicketVisibleForWorkNow(t)) todayCount++;
+      else futureCount++;
       await pushAmTicket(t);
     }
-    [...new Set(list.map(x => x.grup))].forEach(g => {
-      pushNotif(`[JADWAL AM BARU] ${list.filter(x => x.grup === g).length} tiket AM turun ke Grup ${g}. Mohon Staff Assign.`, { targetGroup: g });
+
+    // Kirim notifikasi HANYA untuk tiket yang memang aktif hari ini (tiket besok tidak mengganggu lonceng hari ini!)
+    const todayItems = list.filter(d => d.planDate <= localYmd());
+    [...new Set(todayItems.map(x => x.grup))].forEach(g => {
+      pushNotif(`[JADWAL AM HARI INI] ${todayItems.filter(x => x.grup === g).length} tiket AM aktif untuk Grup ${g}.`, { targetGroup: g });
     });
+
     amUi.parsedPreview = null;
-    navigateTo('am_staff');
-    showToast(`${list.length} tiket AM masuk ke Wadah Staff!`);
+    if (futureCount > 0 && todayCount === 0) {
+      amUi.schedFilter = 'UPCOMING';
+      navigateTo('am_scheduled');
+      showToast(`${futureCount} tiket terjadwal disimpan di Wadah Jadwal Admin & otomatis muncul sesuai tanggal kerjanya!`);
+    } else {
+      navigateTo('am_scheduled');
+      showToast(`Terbit: ${todayCount} aktif hari ini, ${futureCount} terjadwal untuk hari berikutnya!`);
+    }
   };
 
+  // =========================================================================
+  // 5. MODAL INPUT MANUAL & MODAL EDIT PENUH TIKET OLEH ADMIN (WADAH JADWAL ADMIN)
+  // =========================================================================
   window.amOpenManualModal = function () {
     const shift = getActiveShiftInfo();
     const sCode = shift.code === 'OFF' ? 'S1' : shift.code;
     const g = shift.activeGroup === '-' ? 'A' : shift.activeGroup;
+    const cands = getCandidatesForGroupRole(g, 'OP_MO');
+
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span>Buat Tiket AM Manual</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amSubmitManualTicket(event)" class="p-4 space-y-3 text-xs">
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="font-semibold block mb-1">Tanggal *</label><input id="amManDate" type="date" required value="${amUi.planDate}" class="sap-input px-2.5 py-2" /></div>
+          <div><label class="font-semibold block mb-1">Tanggal Jadwal Tayang *</label><input id="amManDate" type="date" required value="${amUi.planDate}" class="sap-input px-2.5 py-2" /></div>
           <div><label class="font-semibold block mb-1">Shift *</label><select id="amManShift" class="sap-input px-2.5 py-2">${['S1', 'S2', 'S3'].map(s => `<option value="${s}" ${s === sCode ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="font-semibold block mb-1">Grup Tujuan *</label><select id="amManGrup" class="sap-input px-2.5 py-2">${['A', 'B', 'C', 'NS'].map(gr => `<option value="${gr}" ${gr === g ? 'selected' : ''}>Grup ${gr}</option>`).join('')}</select></div>
-          <div><label class="font-semibold block mb-1">Target Eksekutor *</label><select id="amManRole" class="sap-input px-2.5 py-2"><option value="MO">MO</option><option value="OP">Operator (OP)</option><option value="OP_MO">OP atau MO</option></select></div>
+          <div>
+            <label class="font-semibold block mb-1">Grup Tujuan *</label>
+            <select id="amManGrup" onchange="amRefreshManualPersonDropdown()" class="sap-input px-2.5 py-2">
+              ${['A', 'B', 'C', 'NS'].map(gr => `<option value="${gr}" ${gr === g ? 'selected' : ''}>Grup ${gr}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold block mb-1">Target Role *</label>
+            <select id="amManRole" onchange="amRefreshManualPersonDropdown()" class="sap-input px-2.5 py-2">
+              <option value="MO">MO</option>
+              <option value="OP">Operator (OP)</option>
+              <option value="OP_MO">OP atau MO</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold block mb-1">Assign Langsung Nama MO / OP (Opsional)</label>
+          <select id="amManDirectExec" class="sap-input px-2.5 py-2 font-semibold">
+            <option value="">-- Biarkan Staff Grup yang Assign --</option>
+            ${cands.filter(c => getNormalizedRole(c) === 'MO').map(c => `<option value="${escapeAttr(c.idUser)}|${getNormalizedRole(c)}">[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)}</option>`).join('')}
+          </select>
         </div>
         <div>
           <label class="font-semibold block mb-1">Mesin *</label>
@@ -876,10 +1286,20 @@
           <label class="font-semibold block mb-1">Instruksi Detail *</label>
           <textarea id="amManDetail" required rows="2" placeholder="Tulis catatan tugas AM..." class="sap-input p-2.5"></textarea>
         </div>
-        <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Terbitkan ke Wadah Staff</button>
+        <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Simpan Jadwal Tiket AM</button>
       </form>
     `;
     document.getElementById('actionModal').classList.remove('hidden');
+  };
+
+  window.amRefreshManualPersonDropdown = function () {
+    const gr = document.getElementById('amManGrup')?.value || 'A';
+    const rl = document.getElementById('amManRole')?.value || 'OP_MO';
+    const sel = document.getElementById('amManDirectExec');
+    if (!sel) return;
+    const cands = getCandidatesForGroupRole(gr, rl);
+    sel.innerHTML = `<option value="">-- Biarkan Staff Grup ${escapeHtml(gr)} yang Assign --</option>` +
+      cands.map(c => `<option value="${escapeAttr(c.idUser)}|${getNormalizedRole(c)}">[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)}</option>`).join('');
   };
 
   window.amSubmitManualTicket = async function (e) {
@@ -890,6 +1310,7 @@
     const act = getActivityDef(tp);
     const dt = document.getElementById('amManDate').value;
     const gr = document.getElementById('amManGrup').value;
+    const direct = document.getElementById('amManDirectExec')?.value || '';
 
     const t = createTicketObject({
       planDate: dt,
@@ -901,18 +1322,412 @@
       targetRole: document.getElementById('amManRole').value,
       activeNozzles: cfg ? cfg.activeNozzles : 8,
       suggestedMo: getSuggestedRollingMo(gr, dt, 0),
+      directAssignee: direct,
       detail: document.getElementById('amManDetail').value.trim()
     }, 'Input Manual');
 
     await pushAmTicket(t);
-    pushNotif(`[TIKET AM] ${t.typeLabel} — ${t.machineName} (${t.pointResults.length} poin wajib foto) turun ke Staff Grup ${gr}.`, { targetGroup: gr });
+    if (isTicketVisibleForWorkNow(t)) {
+      pushNotif(`[TIKET AM] ${t.typeLabel} — ${t.machineName} aktif untuk Grup ${gr}${t.executorName ? ' (' + t.executorName + ')' : ''}.`, { targetUser: t.executorName || '', targetGroup: gr });
+    }
     closeActionModal();
     renderAll();
-    showToast(`Tiket AM ${t.machineName} dibuat!`);
+    showToast(isTicketVisibleForWorkNow(t) ? `Tiket AM ${t.machineName} aktif hari ini!` : `Tiket AM ${t.machineName} disimpan untuk tanggal ${dt}!`);
+  };
+
+  // EDIT PENUH ISI TIKET OLEH ADMIN / STAFF (Tanggal, Shift, Grup, Mesin, Kegiatan, Nama MO/OP, Instruksi, Hapus)
+  window.amOpenAdminEditTicketModal = function (id) {
+    const t = state.amTickets.find(x => x.id === id);
+    if (!t) return;
+    const cands = getCandidatesForGroupRole(t.grup, 'OP_MO');
+    const curExecVal = t.executorName ? `${t.executorName}|${t.executorRole || 'MO'}` : '';
+
+    document.getElementById('actionModalContent').innerHTML = `
+      <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
+        <span>Edit Penuh Jadwal &amp; Isi Tiket — ${escapeHtml(t.id)}</span>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
+      </div>
+      <form onsubmit="amSaveAdminEditTicket(event, '${t.id}')" class="p-4 space-y-3 text-xs">
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="font-semibold block mb-1">Tanggal Tayang *</label>
+            <input id="amEdDate" type="date" required value="${escapeAttr(t.planDate)}" class="sap-input px-2 py-2" />
+          </div>
+          <div>
+            <label class="font-semibold block mb-1">Shift *</label>
+            <select id="amEdShift" class="sap-input px-2 py-2">
+              ${['S1', 'S2', 'S3'].map(s => `<option value="${s}" ${t.shiftCode === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold block mb-1">Grup *</label>
+            <select id="amEdGrup" onchange="amRefreshEditExecDropdown('${t.id}')" class="sap-input px-2 py-2">
+              ${['A', 'B', 'C', 'NS'].map(g => `<option value="${g}" ${t.grup === g ? 'selected' : ''}>Grup ${g}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold block mb-1">Mesin *</label>
+            <select id="amEdMachine" class="sap-input px-2.5 py-2">
+              ${state.amConfig.machines.map(m => `<option value="${escapeAttr(m.code)}" ${m.code === t.machineName ? 'selected' : ''}>${escapeHtml(m.code)} (${m.activeNozzles} Noz)</option>`).join('')}
+              ${!state.amConfig.machines.some(m => m.code === t.machineName) ? `<option value="${escapeAttr(t.machineName)}" selected>${escapeHtml(t.machineName)}</option>` : ''}
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold block mb-1">Jenis Kegiatan AM *</label>
+            <select id="amEdType" class="sap-input px-2.5 py-2">
+              ${state.amConfig.activityTypes.map(a => `<option value="${escapeAttr(a.id)}" ${a.id === t.amType ? 'selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="font-semibold block mb-1">Target Role</label>
+            <select id="amEdTargetRole" class="sap-input px-2.5 py-2">
+              <option value="MO" ${t.targetRole === 'MO' ? 'selected' : ''}>Khusus MO</option>
+              <option value="OP" ${t.targetRole === 'OP' ? 'selected' : ''}>Khusus Operator (OP)</option>
+              <option value="OP_MO" ${t.targetRole === 'OP_MO' ? 'selected' : ''}>OP atau MO</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold block mb-1">Nama Eksekutor (Ganti MO / OP Langsung)</label>
+            <select id="amEdExec" class="sap-input px-2.5 py-2 font-semibold text-brand">
+              <option value="">-- Belum Di-Assign (Menunggu Staff) --</option>
+              ${cands.map(c => {
+                const v = `${c.idUser}|${getNormalizedRole(c)}`;
+                return `<option value="${escapeAttr(v)}" ${v === curExecVal ? 'selected' : ''}>[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)}</option>`;
+              }).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="font-semibold block mb-1">Detail Instruksi Kerja *</label>
+          <textarea id="amEdDetail" required rows="2" class="sap-input p-2.5">${escapeHtml(t.detail || '')}</textarea>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="submit" class="flex-1 py-2.5 btn-brand rounded-lg font-bold">Simpan Perubahan Tiket</button>
+          <button type="button" onclick="amConfirmDeleteTicket('${t.id}')" class="px-3.5 py-2.5 rounded-lg border border-[#BB0000] text-[#BB0000] font-bold">Hapus Tiket</button>
+        </div>
+      </form>
+    `;
+    document.getElementById('actionModal').classList.remove('hidden');
+  };
+
+  window.amRefreshEditExecDropdown = function () {
+    const gr = document.getElementById('amEdGrup')?.value || 'A';
+    const sel = document.getElementById('amEdExec');
+    if (!sel) return;
+    const cands = getCandidatesForGroupRole(gr, 'OP_MO');
+    sel.innerHTML = `<option value="">-- Belum Di-Assign (Menunggu Staff Grup ${escapeHtml(gr)}) --</option>` +
+      cands.map(c => `<option value="${escapeAttr(c.idUser)}|${getNormalizedRole(c)}">[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)}</option>`).join('');
+  };
+
+  window.amSaveAdminEditTicket = async function (e, id) {
+    e.preventDefault();
+    const t = state.amTickets.find(x => x.id === id);
+    if (!t) return;
+
+    const newMachine = document.getElementById('amEdMachine').value;
+    const newType = document.getElementById('amEdType').value;
+    const act = getActivityDef(newType);
+    const mCfg = matchMachineConfig(newMachine);
+    const machineOrTypeChanged = (t.machineName !== newMachine) || (t.amType !== newType);
+
+    t.planDate = document.getElementById('amEdDate').value;
+    t.shiftCode = document.getElementById('amEdShift').value;
+    t.grup = document.getElementById('amEdGrup').value;
+    t.machineName = newMachine;
+    t.amType = act.id;
+    t.typeLabel = act.label;
+    t.targetRole = document.getElementById('amEdTargetRole').value;
+    t.activeNozzles = mCfg ? mCfg.activeNozzles : t.activeNozzles;
+    t.detail = document.getElementById('amEdDetail').value.trim();
+
+    const execVal = document.getElementById('amEdExec').value;
+    if (execVal && execVal.includes('|')) {
+      const [nm, rl] = execVal.split('|');
+      t.executorName = nm;
+      t.executorRole = rl || 'MO';
+      t.assignedBy = state.currentUser.idUser;
+      if (t.status === 'UNASSIGNED') t.status = 'ASSIGNED';
+      t.assistExecutors = (t.assistExecutors || []).filter(x => x !== nm);
+    } else {
+      t.executorName = '';
+      t.executorRole = '';
+      if (t.status === 'ASSIGNED') t.status = 'UNASSIGNED';
+    }
+
+    if (machineOrTypeChanged && t.status !== 'CLOSED') {
+      const reqPts = buildRequiredPointsForTicket(t);
+      t.pointResults = reqPts.map(p => ({
+        key: p.key, name: p.name, stdCond: p.stdCond, stdPhoto: p.stdPhoto,
+        status: '', actionTaken: '', note: '', fotoBefore: '', fotoAfter: ''
+      }));
+    }
+
+    await pushAmTicket(t);
+    closeActionModal();
+    renderAll();
+    showToast(`Tiket ${t.machineName} (${t.planDate}) berhasil diperbarui!`);
+  };
+
+  window.amConfirmDeleteTicket = async function (id) {
+    const t = state.amTickets.find(x => x.id === id);
+    if (!t || !confirm(`Hapus tiket AM "${t.machineName} — ${t.typeLabel} (${t.planDate})"?`)) return;
+    await deleteAmTicketFromCloud(id);
+    closeActionModal();
+    renderAll();
+    showToast('Tiket AM dihapus.', 'info');
+  };
+
+  // Quick Change MO/OP langsung dari dropdown di kartu Wadah Staff / Wadah Admin (1 Klik tanpa buka modal!)
+  window.amQuickAssignInline = async function (id, val) {
+    const t = state.amTickets.find(x => x.id === id);
+    if (!t) return;
+    if (!val) {
+      t.executorName = '';
+      t.executorRole = '';
+      if (t.status === 'ASSIGNED') t.status = 'UNASSIGNED';
+    } else {
+      const [nm, rl] = val.split('|');
+      t.executorName = nm;
+      t.executorRole = rl || 'MO';
+      t.assignedBy = state.currentUser.idUser;
+      if (t.status === 'UNASSIGNED') t.status = 'ASSIGNED';
+      t.assistExecutors = (t.assistExecutors || []).filter(x => x !== nm);
+      if (isTicketVisibleForWorkNow(t)) {
+        pushNotif(`[TUGAS AM] ${t.typeLabel} di ${t.machineName} ditugaskan kepada ${nm}.`, { targetUser: nm, targetGroup: t.grup });
+      }
+    }
+    await pushAmTicket(t);
+    renderAll();
+    showToast(t.executorName ? `Eksekutor diubah ke ${t.executorName}!` : 'Eksekutor dikosongkan.');
   };
 
   // =========================================================================
-  // 5. ASSIGN UTAMA & "+ TAMBAH MO BANTUAN"
+  // 6. CRUD PARAMETER ATURAN GENERATOR ADMIN (MODAL SETTING FREKUENSI HARI/TANGGAL)
+  // =========================================================================
+  window.amToggleRuleEnabled = async function (ruleId, checked) {
+    const r = (state.amConfig.generatorRules || []).find(x => x.id === ruleId);
+    if (!r) return;
+    r.enabled = checked;
+    await saveAmConfig();
+    renderCurrentView();
+    showToast(`Aturan "${r.name}" ${checked ? 'diaktifkan' : 'dinonaktifkan'}.`, 'info');
+  };
+
+  window.amOpenRuleModal = function (ruleId = '') {
+    const existing = (state.amConfig.generatorRules || []).find(r => r.id === ruleId);
+    const r = existing || {
+      id: 'RULE_' + Date.now().toString(36).toUpperCase(),
+      enabled: true,
+      name: '',
+      activityId: state.amConfig.activityTypes[0]?.id || 'BASIC_CONDITION',
+      freqType: 'WEEKLY',
+      shifts: ['S1'],
+      daysOfWeek: [1],
+      datesOfMonth: [1, 15],
+      machineScope: 'ALL',
+      customMachines: [],
+      targetRole: 'MO',
+      autoAssignRollingMo: false,
+      includeInFileUpload: true,
+      includeInRoutineBtn: true
+    };
+
+    const dayNames = [
+      [1, 'Senin'], [2, 'Selasa'], [3, 'Rabu'], [4, 'Kamis'], [5, 'Jumat'], [6, 'Sabtu'], [0, 'Minggu']
+    ];
+    const customSet = new Set((r.customMachines || []).map(x => x.toUpperCase()));
+
+    document.getElementById('actionModalContent').innerHTML = `
+      <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
+        <span>${existing ? 'Edit Parameter Aturan Generator' : '+ Tambah Aturan Generator Baru'}</span>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
+      </div>
+      <form onsubmit="amSaveGeneratorRule(event, '${escapeAttr(existing ? r.id : '')}')" class="p-4 space-y-3.5 text-xs">
+        <div>
+          <label class="font-bold block mb-1">Nama Aturan Jadwal *</label>
+          <input id="amRlName" required value="${escapeAttr(r.name)}" placeholder="Contoh: Ganti O-Ring Tanggal 1 & 15 / Cek Harian Mesin" class="sap-input px-3 py-2" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="font-bold block mb-1">Kegiatan AM yang Diturunkan *</label>
+            <select id="amRlAct" class="sap-input px-2.5 py-2 font-semibold">
+              ${state.amConfig.activityTypes.map(a => `<option value="${escapeAttr(a.id)}" ${a.id === r.activityId ? 'selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Target Eksekutor *</label>
+            <select id="amRlRole" class="sap-input px-2.5 py-2">
+              <option value="MO" ${r.targetRole === 'MO' ? 'selected' : ''}>MO</option>
+              <option value="OP" ${r.targetRole === 'OP' ? 'selected' : ''}>Operator (OP)</option>
+              <option value="OP_MO" ${r.targetRole === 'OP_MO' ? 'selected' : ''}>OP atau MO</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- FREKUENSI / PEMICU JADWAL -->
+        <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2.5">
+          <div>
+            <label class="font-bold block mb-1 text-brand">Tipe Frekuensi / Pemicu Penurunan Jadwal *</label>
+            <select id="amRlFreq" onchange="amRefreshRuleModalFields()" class="sap-input px-2.5 py-2 font-bold">
+              <option value="DAILY" ${r.freqType === 'DAILY' ? 'selected' : ''}>Setiap Hari (Harian)</option>
+              <option value="WEEKLY" ${r.freqType === 'WEEKLY' ? 'selected' : ''}>Setiap Minggu di Hari Tertentu (1x / beberapa hari seminggu)</option>
+              <option value="BIWEEKLY" ${r.freqType === 'BIWEEKLY' ? 'selected' : ''}>Setiap 2 Minggu Sekali (Mulai Minggu ke-2)</option>
+              <option value="MONTHLY_DATES" ${r.freqType === 'MONTHLY_DATES' ? 'selected' : ''}>Setiap Tanggal Tertentu dalam Sebulan (1 – 31)</option>
+              <option value="PLAN_RUNNING_SHIFT" ${r.freqType === 'PLAN_RUNNING_SHIFT' ? 'selected' : ''}>Dari File Planning: Setiap Shift Mesin Aktif Berproduksi</option>
+              <option value="PLAN_PREP_NEXT" ${r.freqType === 'PLAN_PREP_NEXT' ? 'selected' : ''}>Dari File Planning: Persiapan Sebelum Shift Berikutnya Jalan</option>
+              <option value="PLAN_KETERANGAN" ${r.freqType === 'PLAN_KETERANGAN' ? 'selected' : ''}>Dari File Planning: Baris KETERANGAN (Misal: ADA AM 1 JAM)</option>
+            </select>
+          </div>
+
+          <!-- Pilihan Hari (Muncul untuk DAILY / WEEKLY / BIWEEKLY) -->
+          <div id="amRlDaysBox" class="${['DAILY', 'WEEKLY', 'BIWEEKLY'].includes(r.freqType) ? '' : 'hidden'} space-y-1">
+            <label class="font-semibold block text-[11px]">Pilih Hari Aktif:</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${dayNames.map(([num, lbl]) => `
+                <label class="flex items-center gap-1 bg-white border rounded-lg px-2.5 py-1 cursor-pointer font-semibold">
+                  <input type="checkbox" class="am-rl-day-cb accent-[#0A6ED1]" value="${num}" ${(r.daysOfWeek || []).includes(num) ? 'checked' : ''} />
+                  <span>${lbl}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Pilihan Tanggal 1-31 (Muncul untuk MONTHLY_DATES) -->
+          <div id="amRlDatesBox" class="${r.freqType === 'MONTHLY_DATES' ? '' : 'hidden'} space-y-1">
+            <label class="font-semibold block text-[11px]">Masukkan Tanggal setiap Bulannya (pisahkan koma, misal: <code>1, 15</code> atau <code>5, 15, 25</code>):</label>
+            <input id="amRlDatesInput" type="text" value="${escapeAttr((r.datesOfMonth || []).join(', '))}" placeholder="1, 15" class="sap-input px-3 py-1.5 font-mono" />
+          </div>
+
+          <!-- Pilihan Shift -->
+          <div class="space-y-1">
+            <label class="font-semibold block text-[11px]">Turun pada Shift:</label>
+            <div class="flex gap-2">
+              ${['S1', 'S2', 'S3'].map(s => `
+                <label class="flex items-center gap-1.5 bg-white border rounded-lg px-3 py-1 cursor-pointer font-bold">
+                  <input type="checkbox" class="am-rl-shift-cb accent-[#0A6ED1]" value="${s}" ${(r.shifts || ['S1']).includes(s) ? 'checked' : ''} />
+                  <span>${s}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- CAKUPAN MESIN -->
+        <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2">
+          <div>
+            <label class="font-bold block mb-1">Berlaku untuk Mesin Mana Saja? *</label>
+            <select id="amRlScope" onchange="document.getElementById('amRlCustomMachBox').classList.toggle('hidden', this.value!=='CUSTOM')" class="sap-input px-2.5 py-2 font-semibold">
+              <option value="ALL" ${r.machineScope === 'ALL' ? 'selected' : ''}>Semua Mesin Terdaftar</option>
+              <option value="FLAG_ORING_SHIFTLY" ${r.machineScope === 'FLAG_ORING_SHIFTLY' ? 'selected' : ''}>Mesin Bercentang "O-Ring Shiftly" (ARP60, Sunpack, dll)</option>
+              <option value="FLAG_ROLLING_MO" ${r.machineScope === 'FLAG_ROLLING_MO' ? 'selected' : ''}>Mesin Bercentang "Rolling MO Mingguan"</option>
+              <option value="FLAG_TEFLON_2W" ${r.machineScope === 'FLAG_TEFLON_2W' ? 'selected' : ''}>Mesin Bercentang "Teflon 2 Mingguan" (APL4S, dll)</option>
+              <option value="FLAG_BASIC" ${r.machineScope === 'FLAG_BASIC' ? 'selected' : ''}>Mesin Bercentang "Basic Condition"</option>
+              <option value="CUSTOM" ${r.machineScope === 'CUSTOM' ? 'selected' : ''}>Pilih Mesin Tertentu Secara Manual...</option>
+            </select>
+          </div>
+          <div id="amRlCustomMachBox" class="${r.machineScope === 'CUSTOM' ? '' : 'hidden'} max-h-36 overflow-y-auto grid grid-cols-2 gap-1.5 pt-1">
+            ${state.amConfig.machines.map(m => `
+              <label class="flex items-center gap-1.5 bg-white border rounded px-2 py-1 cursor-pointer text-[11px]">
+                <input type="checkbox" class="am-rl-mach-cb accent-[#0A6ED1]" value="${escapeAttr(m.code)}" ${customSet.has(m.code.toUpperCase()) ? 'checked' : ''} />
+                <span class="truncate font-semibold">${escapeHtml(m.code)}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- SUMBER EKSEKUSI & AUTO ASSIGN -->
+        <div class="bg-[#EBF4FD]/50 border border-[#B3D7FF] rounded-xl p-3 space-y-2">
+          <label class="flex items-center gap-2 cursor-pointer font-semibold">
+            <input id="amRlInUpload" type="checkbox" ${r.includeInFileUpload ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" />
+            <span>Jalankan aturan ini otomatis saat Admin <strong>Upload File Planning Excel/PDF</strong></span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer font-semibold">
+            <input id="amRlInBtn" type="checkbox" ${r.includeInRoutineBtn ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" />
+            <span>Jalankan aturan ini saat klik tombol <strong>Generate Jadwal sesuai Parameter</strong></span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer font-semibold text-[#5D36FF]">
+            <input id="amRlAutoMo" type="checkbox" ${r.autoAssignRollingMo ? 'checked' : ''} class="w-4 h-4 accent-[#5D36FF]" />
+            <span>Langsung isi Nama MO sesuai Rolling Mingguan (tanpa perlu di-assign manual lagi oleh Staff)</span>
+          </label>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 py-2.5 btn-brand rounded-lg font-bold">Simpan Parameter Generator</button>
+          ${existing ? `<button type="button" onclick="amDeleteGeneratorRule('${escapeAttr(r.id)}')" class="px-3.5 py-2.5 rounded-lg border border-[#BB0000] text-[#BB0000] font-bold">Hapus</button>` : ''}
+        </div>
+      </form>
+    `;
+    document.getElementById('actionModal').classList.remove('hidden');
+  };
+
+  window.amRefreshRuleModalFields = function () {
+    const f = document.getElementById('amRlFreq')?.value || 'WEEKLY';
+    document.getElementById('amRlDaysBox')?.classList.toggle('hidden', !['DAILY', 'WEEKLY', 'BIWEEKLY'].includes(f));
+    document.getElementById('amRlDatesBox')?.classList.toggle('hidden', f !== 'MONTHLY_DATES');
+  };
+
+  window.amSaveGeneratorRule = async function (e, existingId) {
+    e.preventDefault();
+    const id = existingId || ('RULE_' + Date.now().toString(36).toUpperCase());
+    const shifts = [...document.querySelectorAll('.am-rl-shift-cb:checked')].map(x => x.value);
+    const daysOfWeek = [...document.querySelectorAll('.am-rl-day-cb:checked')].map(x => Number(x.value));
+    const datesOfMonth = (document.getElementById('amRlDatesInput')?.value || '')
+      .split(',')
+      .map(x => parseInt(x.trim(), 10))
+      .filter(n => !isNaN(n) && n >= 1 && n <= 31);
+    const customMachines = [...document.querySelectorAll('.am-rl-mach-cb:checked')].map(x => x.value);
+
+    const rec = {
+      id,
+      enabled: true,
+      name: document.getElementById('amRlName').value.trim(),
+      activityId: document.getElementById('amRlAct').value,
+      targetRole: document.getElementById('amRlRole').value,
+      freqType: document.getElementById('amRlFreq').value,
+      shifts: shifts.length ? shifts : ['S1'],
+      daysOfWeek: daysOfWeek.length ? daysOfWeek : [1],
+      datesOfMonth,
+      machineScope: document.getElementById('amRlScope').value,
+      customMachines,
+      includeInFileUpload: document.getElementById('amRlInUpload').checked,
+      includeInRoutineBtn: document.getElementById('amRlInBtn').checked,
+      autoAssignRollingMo: document.getElementById('amRlAutoMo').checked
+    };
+
+    const idx = state.amConfig.generatorRules.findIndex(r => r.id === id);
+    if (idx >= 0) {
+      rec.enabled = state.amConfig.generatorRules[idx].enabled;
+      state.amConfig.generatorRules[idx] = rec;
+    } else {
+      state.amConfig.generatorRules.push(rec);
+    }
+
+    await saveAmConfig();
+    closeActionModal();
+    renderCurrentView();
+    showToast(`Parameter Generator "${rec.name}" disimpan!`);
+  };
+
+  window.amDeleteGeneratorRule = async function (ruleId) {
+    if (!confirm('Hapus aturan generator ini?')) return;
+    state.amConfig.generatorRules = state.amConfig.generatorRules.filter(r => r.id !== ruleId);
+    await saveAmConfig();
+    closeActionModal();
+    renderCurrentView();
+    showToast('Aturan generator dihapus.', 'info');
+  };
+
+  // =========================================================================
+  // 7. ASSIGN UTAMA, "+ TAMBAH MO BANTUAN" & EKSEKUSI DOKUMENTASI POIN (UTUH V2.1)
   // =========================================================================
   function canStaffManageAm(grup) {
     const u = state.currentUser;
@@ -931,22 +1746,12 @@
   window.amOpenAssignModal = function (id) {
     const t = state.amTickets.find(x => x.id === id);
     if (!t) return;
-    const candidates = state.users.filter(u => {
-      const r = getNormalizedRole(u);
-      if (r !== 'OPERATOR' && r !== 'MO') return false;
-      if (t.targetRole === 'MO' && r !== 'MO') return false;
-      if (t.targetRole === 'OP' && r !== 'OPERATOR') return false;
-      const sameGrup = (u.grup || '').toUpperCase() === (t.grup || '').toUpperCase();
-      const ov = state.rosterOverrides[u.idUser] || {};
-      const isOtHere = ov.status === 'OT' && (ov.otGrup || '').toUpperCase() === (t.grup || '').toUpperCase();
-      if (ov.status === 'CUTI') return false;
-      return sameGrup || isOtHere;
-    });
+    const candidates = getCandidatesForGroupRole(t.grup, t.targetRole);
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
-        <span>Assign Eksekutor Utama Grup ${escapeHtml(t.grup)} — ${escapeHtml(t.machineName)}</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <span>Assign / Ganti Eksekutor Grup ${escapeHtml(t.grup)} — ${escapeHtml(t.machineName)}</span>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amConfirmAssign(event, '${t.id}')" class="p-4 space-y-3 text-xs">
         <div class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-xl p-3 space-y-1">
@@ -982,7 +1787,9 @@
     if (t.status === 'UNASSIGNED') t.status = 'ASSIGNED';
     t.assistExecutors = (t.assistExecutors || []).filter(x => x !== name);
     await pushAmTicket(t);
-    pushNotif(`[TUGAS AM] ${t.typeLabel} di ${t.machineName} ditugaskan kepada ${name}.`, { targetUser: name, targetGroup: t.grup });
+    if (isTicketVisibleForWorkNow(t)) {
+      pushNotif(`[TUGAS AM] ${t.typeLabel} di ${t.machineName} ditugaskan kepada ${name}.`, { targetUser: name, targetGroup: t.grup });
+    }
     closeActionModal();
     renderAll();
     showToast(`Ditugaskan ke ${name}!`);
@@ -994,18 +1801,13 @@
     const allMos = (typeof getMoStatusList === 'function' ? getMoStatusList() : state.users.filter(u => getNormalizedRole(u) === 'MO'))
       .filter(m => m.idUser !== t.executorName && (m.dutyState !== 'CUTI'));
 
-    allMos.sort((a, b) => {
-      const aSame = (a.grup || '') === t.grup ? 0 : 1;
-      const bSame = (b.grup || '') === t.grup ? 0 : 1;
-      return aSame - bSame;
-    });
-
+    allMos.sort((a, b) => ((a.grup || '') === t.grup ? 0 : 1) - ((b.grup || '') === t.grup ? 0 : 1));
     const curAssists = t.assistExecutors || [];
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 bg-[#5D36FF] text-white flex justify-between items-center text-xs font-bold">
         <span>+ Tambah MO Bantuan — ${escapeHtml(t.machineName)}</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amConfirmAddHelper(event, '${t.id}')" class="p-4 space-y-3 text-xs">
         <div class="bg-[#F2EEFF] border border-[#D5C9FF] rounded-xl p-3 space-y-1">
@@ -1047,17 +1849,16 @@
       t.helpNote = `[Dibantu: ${selected.join(', ')}] ${t.helpNote}`;
     }
     await pushAmTicket(t);
-    selected.forEach(moName => {
-      pushNotif(`[BANTUAN AM] Anda ditambahkan membantu ${t.executorName} pada ${t.machineName} (${t.typeLabel}).`, { targetUser: moName, targetGroup: t.grup });
-    });
+    if (isTicketVisibleForWorkNow(t)) {
+      selected.forEach(moName => {
+        pushNotif(`[BANTUAN AM] Anda ditambahkan membantu ${t.executorName} pada ${t.machineName} (${t.typeLabel}).`, { targetUser: moName, targetGroup: t.grup });
+      });
+    }
     closeActionModal();
     renderAll();
     showToast(selected.length ? `MO Bantuan ditambahkan: ${selected.join(', ')}` : 'Daftar MO Bantuan diperbarui.');
   };
 
-  // =========================================================================
-  // 6. EKSEKUSI WAJIB DOKUMENTASI PER-POIN (OK / TIDAK OK + FOTO B/A TIAP ITEM)
-  // =========================================================================
   window.amStartWork = async function (id) {
     const t = state.amTickets.find(x => x.id === id);
     if (!t) return;
@@ -1088,15 +1889,9 @@
       t.pointResults = freshPts.map(fp => {
         const prev = oldMap.get(fp.key) || oldMap.get(fp.name);
         return {
-          key: fp.key,
-          name: fp.name,
-          stdCond: fp.stdCond,
-          stdPhoto: fp.stdPhoto,
-          status: prev?.status || '',
-          actionTaken: prev?.actionTaken || '',
-          note: prev?.note || '',
-          fotoBefore: prev?.fotoBefore || '',
-          fotoAfter: prev?.fotoAfter || ''
+          key: fp.key, name: fp.name, stdCond: fp.stdCond, stdPhoto: fp.stdPhoto,
+          status: prev?.status || '', actionTaken: prev?.actionTaken || '',
+          note: prev?.note || '', fotoBefore: prev?.fotoBefore || '', fotoAfter: prev?.fotoAfter || ''
         };
       });
     } else {
@@ -1180,7 +1975,7 @@
                   <div class="bg-[#F3F5F7] rounded-xl p-2.5 flex gap-3 items-center">
                     ${pt.stdPhoto ? `
                       <img src="${escapeAttr(pt.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(pt.stdPhoto)}', 'Standar: ${escapeAttr(pt.name)}')"
-                        class="w-20 h-14 object-cover rounded-lg border border-[#BFC6CE] shrink-0 cursor-zoom-in bg-white" title="Klik untuk perbesar Foto Standar" />
+                        class="w-20 h-14 object-cover rounded-lg border border-[#BFC6CE] shrink-0 cursor-zoom-in bg-white" />
                     ` : ''}
                     <div class="min-w-0 flex-1">
                       <div class="text-[10px] font-bold uppercase text-brand">Kondisi Standar Acuan:</div>
@@ -1301,16 +2096,8 @@
     if (counter) counter.textContent = `${countCompletedPoints(amExecDraft.points)}/${amExecDraft.points.length}`;
   }
 
-  window.amSetPointStatus = function (idx, st) {
-    if (!amExecDraft) return;
-    amExecDraft.points[idx].status = st;
-    refreshPointCardStatusDom(idx);
-  };
-
-  window.amUpdatePointField = function (idx, field, val) {
-    if (!amExecDraft) return;
-    amExecDraft.points[idx][field] = val;
-  };
+  window.amSetPointStatus = function (idx, st) { if (!amExecDraft) return; amExecDraft.points[idx].status = st; refreshPointCardStatusDom(idx); };
+  window.amUpdatePointField = function (idx, field, val) { if (!amExecDraft) return; amExecDraft.points[idx][field] = val; };
 
   window.amUploadPointPhoto = async function (e, idx, which) {
     const f = e.target.files[0];
@@ -1509,7 +2296,7 @@
   };
 
   // =========================================================================
-  // 7. MENU KHUSUS ADMIN: SETTING NOZZLE, MASTER STANDAR, ACTION & SYNC GSHEET
+  // 8. PENGATURAN MESIN, MASTER STANDAR & GSHEET (UTUH V2.1 + ATURAN JAM TAYANG)
   // =========================================================================
   window.amOpenMachineConfigModal = function (idx = -1) {
     const m = idx >= 0
@@ -1520,7 +2307,7 @@
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span>${idx >= 0 ? 'Setting Nozzle & Siklus Mesin — ' + escapeHtml(m.code) : 'Tambah Mesin AM Baru'}</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amSaveMachineConfig(event, ${idx})" class="p-4 space-y-3.5 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1529,11 +2316,11 @@
         </div>
 
         <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2">
-          <div class="font-bold text-[#354A5F] uppercase text-[11px]">Siklus Jadwal Otomatis</div>
-          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgShiftly" type="checkbox" ${m.oringShiftly ? 'checked' : ''} class="w-4 h-4 accent-[#E9730C]" /> <span><strong>O-Ring Nozzle Shiftly</strong> (Saat mesin aktif di Shift 1/2/3)</span></label>
-          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgWeekly" type="checkbox" ${m.oringWeeklyMo ? 'checked' : ''} class="w-4 h-4 accent-[#5D36FF]" /> <span><strong>Rolling Mingguan MO (1 Minggu 1x)</strong></span></label>
-          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgTeflon" type="checkbox" ${m.teflon2Weekly ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> <span><strong>Ganti Teflon Rutin 2 Minggu Sekali</strong></span></label>
-          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgBasic" type="checkbox" ${m.basicInspection ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> <span>Ikut <strong>Pengecekan Mesin (Basic Condition)</strong></span></label>
+          <div class="font-bold text-[#354A5F] uppercase text-[11px]">Kelompok Mesin (Digunakan oleh Parameter Generator)</div>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgShiftly" type="checkbox" ${m.oringShiftly ? 'checked' : ''} class="w-4 h-4 accent-[#E9730C]" /> <span>Kelompok <strong>O-Ring Nozzle Shiftly</strong></span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgWeekly" type="checkbox" ${m.oringWeeklyMo ? 'checked' : ''} class="w-4 h-4 accent-[#5D36FF]" /> <span>Kelompok <strong>Rolling Mingguan MO</strong></span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgTeflon" type="checkbox" ${m.teflon2Weekly ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> <span>Kelompok <strong>Teflon Rutin 2 Mingguan</strong></span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="amCfgBasic" type="checkbox" ${m.basicInspection ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> <span>Kelompok <strong>Basic Condition Inspection</strong></span></label>
         </div>
 
         <div class="bg-[#EBF4FD]/60 border border-[#B3D7FF] rounded-xl p-3 space-y-2">
@@ -1550,7 +2337,6 @@
               </label>
             `).join('')}
           </div>
-          <div class="text-[10px] text-[#556B82]">Contoh: Jika dicentang 8 nozzle, maka tiket MO wajib mengupload 8 pasang foto Before &amp; After sesuai nomor nozzle yang aktif.</div>
         </div>
 
         <div class="flex gap-2">
@@ -1603,7 +2389,7 @@
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span>${existing ? 'Edit Jenis Kegiatan AM' : 'Tambah Jenis Kegiatan AM Baru'}</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amSaveActivityType(event, '${escapeAttr(actId)}')" class="p-4 space-y-3 text-xs">
         <div class="grid grid-cols-2 gap-2">
@@ -1614,11 +2400,11 @@
         <div>
           <label class="font-semibold block mb-1">Mode Daftar Dokumentasi Wajib *</label>
           <select id="amActMode" class="sap-input px-2.5 py-2 font-semibold">
-            <option value="POINTS" ${a.mode === 'POINTS' ? 'selected' : ''}>Berdasarkan Daftar Bagian / Poin Standar (Bisa tambah/edit poin di bawah)</option>
-            <option value="NOZZLE" ${a.mode === 'NOZZLE' ? 'selected' : ''}>Otomatis Mengikuti Nomor Nozzle Aktif Mesin (Misal 8 Nozzle = 8 Foto B/A)</option>
+            <option value="POINTS" ${a.mode === 'POINTS' ? 'selected' : ''}>Berdasarkan Daftar Bagian / Poin Standar</option>
+            <option value="NOZZLE" ${a.mode === 'NOZZLE' ? 'selected' : ''}>Otomatis Mengikuti Nomor Nozzle Aktif Mesin</option>
           </select>
         </div>
-        <div><label class="font-semibold block mb-1">Kondisi Standar Umum *</label><textarea id="amActStdCond" required rows="2" class="sap-input p-2.5" placeholder="Jelaskan standar kondisi OK...">${escapeHtml(a.stdCondition || '')}</textarea></div>
+        <div><label class="font-semibold block mb-1">Kondisi Standar Umum *</label><textarea id="amActStdCond" required rows="2" class="sap-input p-2.5">${escapeHtml(a.stdCondition || '')}</textarea></div>
         <div class="space-y-1.5">
           <label class="font-semibold block">Foto Standar Acuan (Upload Foto Asli atau URL)</label>
           <input type="file" accept="image/*" onchange="amOnUploadStdImg(event)" class="text-[11px]" />
@@ -1663,15 +2449,11 @@
     const prevPts = idx >= 0 ? (state.amConfig.activityTypes[idx].points || []) : [];
 
     const rec = {
-      id,
-      label: lbl,
-      mode: document.getElementById('amActMode').value,
+      id, label: lbl, mode: document.getElementById('amActMode').value,
       defaultTargetRole: document.getElementById('amActRole').value,
-      requireBeforeAfter: true,
-      requirePartInput: document.getElementById('amActReqPart').checked,
+      requireBeforeAfter: true, requirePartInput: document.getElementById('amActReqPart').checked,
       stdCondition: document.getElementById('amActStdCond').value.trim(),
-      stdPhoto: photo,
-      points: prevPts
+      stdPhoto: photo, points: prevPts
     };
     if (idx >= 0) state.amConfig.activityTypes[idx] = rec;
     else state.amConfig.activityTypes.push(rec);
@@ -1692,25 +2474,16 @@
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span>${ptIdx >= 0 ? 'Edit Poin Standar' : 'Tambah Poin Bagian Wajib Cek'} — ${escapeHtml(act.label)}</span>
-        <button onclick="closeActionModal()" class="px-2">✕</button>
+        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="amSavePointStd(event, '${escapeAttr(actId)}', ${ptIdx})" class="p-4 space-y-3 text-xs">
-        <div>
-          <label class="font-semibold block mb-1">Nama Bagian / Poin Pemeriksaan *</label>
-          <input id="amPtName" required value="${escapeAttr(pt.name)}" placeholder="Contoh: 1. Unit Clamp & Valve Tangki" class="sap-input px-3 py-2" />
-        </div>
-        <div>
-          <label class="font-semibold block mb-1">Kondisi Standar (Kriteria OK) *</label>
-          <textarea id="amPtStd" required rows="2" placeholder="Contoh: Clamp terpasang kencang, kering, tidak ada tetesan produk..." class="sap-input p-2.5">${escapeHtml(pt.stdCond || '')}</textarea>
-        </div>
-        <div>
-          <label class="font-semibold block mb-1">Khusus Mesin Tertentu (Kosongkan jika berlaku untuk Semua Mesin)</label>
-          <input id="amPtMachFilter" value="${escapeAttr(pt.machineFilter || '')}" placeholder="Kosongkan = Semua Mesin, atau ketik misal: XIANFEI" class="sap-input px-3 py-2" />
-        </div>
+        <div><label class="font-semibold block mb-1">Nama Bagian / Poin Pemeriksaan *</label><input id="amPtName" required value="${escapeAttr(pt.name)}" placeholder="Contoh: 1. Unit Clamp & Valve Tangki" class="sap-input px-3 py-2" /></div>
+        <div><label class="font-semibold block mb-1">Kondisi Standar (Kriteria OK) *</label><textarea id="amPtStd" required rows="2" class="sap-input p-2.5">${escapeHtml(pt.stdCond || '')}</textarea></div>
+        <div><label class="font-semibold block mb-1">Khusus Mesin Tertentu (Kosongkan jika Semua Mesin)</label><input id="amPtMachFilter" value="${escapeAttr(pt.machineFilter || '')}" placeholder="Kosongkan = Semua Mesin" class="sap-input px-3 py-2" /></div>
         <div class="space-y-1.5">
-          <label class="font-semibold block">Foto Standar Poin Ini (Ditampilkan ke Teknisi saat Mengecek)</label>
+          <label class="font-semibold block">Foto Standar Poin Ini</label>
           <input type="file" accept="image/*" onchange="amOnUploadStdImg(event)" class="text-[11px]" />
-          <input id="amPtPhotoUrl" type="url" value="${(pt.stdPhoto || '').startsWith('data:') ? '' : escapeAttr(pt.stdPhoto || '')}" placeholder="Atau tempel URL foto standar https://..." class="sap-input px-2.5 py-1.5" />
+          <input id="amPtPhotoUrl" type="url" value="${(pt.stdPhoto || '').startsWith('data:') ? '' : escapeAttr(pt.stdPhoto || '')}" placeholder="Atau URL https://..." class="sap-input px-2.5 py-1.5" />
           <img id="amStdImgPrev" src="${escapeAttr(_tempStdPhoto)}" class="${_tempStdPhoto ? '' : 'hidden'} h-28 w-full object-cover rounded border" />
         </div>
         <div class="flex gap-2">
@@ -1730,8 +2503,7 @@
     const name = document.getElementById('amPtName').value.trim();
     const urlVal = document.getElementById('amPtPhotoUrl').value.trim();
     const rec = {
-      name,
-      stdCond: document.getElementById('amPtStd').value.trim(),
+      name, stdCond: document.getElementById('amPtStd').value.trim(),
       machineFilter: document.getElementById('amPtMachFilter').value.trim(),
       stdPhoto: urlVal || _tempStdPhoto || makeStdSvg(name, 'Kondisi Standar OK', '#107E3E', '#14532D')
     };
@@ -1756,17 +2528,16 @@
     e.preventDefault();
     state.amConfig.okLabel = document.getElementById('amCfgOkLbl').value.trim() || 'OK';
     state.amConfig.ngLabel = document.getElementById('amCfgNgLbl').value.trim() || 'TIDAK OK';
-    state.amConfig.actionOptions = document.getElementById('amCfgActionsTxt').value
-      .split(/\r?\n/)
-      .map(x => x.trim())
-      .filter(Boolean);
+    state.amConfig.actionOptions = document.getElementById('amCfgActionsTxt').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
     state.amConfig.ticketParams = {
       mandatoryPhotoPerPoint: document.getElementById('amCfgMustPhoto').checked,
       mandatoryNoteOnNg: document.getElementById('amCfgMustNgNote').checked,
-      autoCreateAbnOnNg: document.getElementById('amCfgAutoAbn').checked
+      autoCreateAbnOnNg: document.getElementById('amCfgAutoAbn').checked,
+      gateByShiftHour: document.getElementById('amCfgGateHour').checked
     };
     await saveAmConfig();
-    showToast('Parameter Action & Aturan Tiket AM disimpan ke semua perangkat!');
+    renderAll();
+    showToast('Parameter Action & Jam Tayang Tiket AM disimpan!');
   };
 
   function parseCsvLineAm(line) {
@@ -1777,9 +2548,8 @@
       if (ch === '"') {
         if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
         else inQ = !inQ;
-      } else if (ch === ',' && !inQ) {
-        out.push(cur.trim()); cur = '';
-      } else cur += ch;
+      } else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
     }
     out.push(cur.trim());
     return out;
@@ -1800,20 +2570,17 @@
           });
         }
       });
-      csv = rows.join('\n');
-      fname = 'GSHEET_MASTER_STANDAR_AM.csv';
+      csv = rows.join('\n'); fname = 'GSHEET_MASTER_STANDAR_AM.csv';
     } else {
       const rows = ['KODE_MESIN,ALIAS_PLANNING,NOZZLE_AKTIF_LIST,ORING_SHIFTLY,ROLLING_MINGGUAN,TEFLON_2MINGGUAN,BASIC_CONDITION'];
       state.amConfig.machines.forEach(m => {
         rows.push(`"${m.code}","${(m.alias || []).join(';')}","${(m.enabledNozzles || []).join(';')}","${m.oringShiftly ? 'YA' : 'TIDAK'}","${m.oringWeeklyMo ? 'YA' : 'TIDAK'}","${m.teflon2Weekly ? 'YA' : 'TIDAK'}","${m.basicInspection ? 'YA' : 'TIDAK'}"`);
       });
-      csv = rows.join('\n');
-      fname = 'GSHEET_MASTER_MESIN_NOZZLE_AM.csv';
+      csv = rows.join('\n'); fname = 'GSHEET_MASTER_MESIN_NOZZLE_AM.csv';
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = fname;
-    a.click();
+    a.download = fname; a.click();
   };
 
   window.amSyncFromGSheet = async function (which) {
@@ -1832,24 +2599,19 @@
           const id = c[0].toUpperCase();
           if (!mapAct.has(id)) {
             mapAct.set(id, {
-              id,
-              label: c[1] || id,
+              id, label: c[1] || id,
               mode: (c[2] || 'POINTS').toUpperCase() === 'NOZZLE' ? 'NOZZLE' : 'POINTS',
               defaultTargetRole: (c[3] || 'OP_MO').toUpperCase(),
-              requireBeforeAfter: true,
-              requirePartInput: /ORING|TEFLON|PART/i.test(id),
+              requireBeforeAfter: true, requirePartInput: /ORING|TEFLON|PART/i.test(id),
               stdCondition: c[5] || 'Sesuai standar.',
-              stdPhoto: c[6] || makeStdSvg(c[1] || id, 'Standar AM'),
-              points: []
+              stdPhoto: c[6] || makeStdSvg(c[1] || id, 'Standar AM'), points: []
             });
           }
           const entry = mapAct.get(id);
           if (entry.mode === 'POINTS' && c[4] && c[4] !== 'AUTO_NOZZLE') {
             entry.points.push({
-              name: c[4],
-              stdCond: c[5] || entry.stdCondition,
-              stdPhoto: c[6] || makeStdSvg(c[4], 'Kondisi Standar OK'),
-              machineFilter: c[7] || ''
+              name: c[4], stdCond: c[5] || entry.stdCondition,
+              stdPhoto: c[6] || makeStdSvg(c[4], 'Kondisi Standar OK'), machineFilter: c[7] || ''
             });
           }
         });
@@ -1862,18 +2624,12 @@
           if (idx === 0 && /KODE_MESIN/i.test(l)) return;
           const c = parseCsvLineAm(l);
           if (c.length < 3 || !c[0]) return;
-          const nozArr = String(c[2] || '').includes(';')
-            ? c[2].split(';').map(Number).filter(Boolean)
-            : makeNozArr(Number(c[2]) || 0);
+          const nozArr = String(c[2] || '').includes(';') ? c[2].split(';').map(Number).filter(Boolean) : makeNozArr(Number(c[2]) || 0);
           machs.push({
-            code: c[0],
-            alias: (c[1] || c[0]).split(';').map(x => x.trim()).filter(Boolean),
-            enabledNozzles: nozArr,
-            activeNozzles: nozArr.length,
-            oringShiftly: /^YA|TRUE|1$/i.test(c[3] || ''),
-            oringWeeklyMo: /^YA|TRUE|1$/i.test(c[4] || ''),
-            teflon2Weekly: /^YA|TRUE|1$/i.test(c[5] || ''),
-            basicInspection: !/^TIDAK|FALSE|0$/i.test(c[6] || 'YA')
+            code: c[0], alias: (c[1] || c[0]).split(';').map(x => x.trim()).filter(Boolean),
+            enabledNozzles: nozArr, activeNozzles: nozArr.length,
+            oringShiftly: /^YA|TRUE|1$/i.test(c[3] || ''), oringWeeklyMo: /^YA|TRUE|1$/i.test(c[4] || ''),
+            teflon2Weekly: /^YA|TRUE|1$/i.test(c[5] || ''), basicInspection: !/^TIDAK|FALSE|0$/i.test(c[6] || 'YA')
           });
         });
         if (!machs.length) throw new Error('Format CSV Mesin AM kosong / salah.');
@@ -1889,7 +2645,7 @@
   };
 
   // =========================================================================
-  // 8. RENDER UI SELURUH MENU AM
+  // 9. RENDER UI SELURUH MENU AM (+ WADAH BARU: JADWAL ADMIN & FILTER HARI INI)
   // =========================================================================
   function amStatusBadge(st) {
     const map = {
@@ -1903,25 +2659,41 @@
     return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls} whitespace-nowrap">${lbl}</span>`;
   }
 
+  function describeRuleFreq(r) {
+    const dNames = { 0: 'Min', 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab' };
+    if (r.freqType === 'PLAN_RUNNING_SHIFT') return `File Planning • Tiap Shift Mesin Jalan (${(r.shifts || []).join('/')})`;
+    if (r.freqType === 'PLAN_PREP_NEXT') return `File Planning • Persiapan Sebelum Shift Berikutnya`;
+    if (r.freqType === 'PLAN_KETERANGAN') return `File Planning • Baris KETERANGAN AM`;
+    if (r.freqType === 'DAILY') return `Setiap Hari (${(r.daysOfWeek || []).map(d => dNames[d]).join(', ')}) • ${(r.shifts || []).join('/')}`;
+    if (r.freqType === 'WEEKLY') return `Mingguan setiap ${(r.daysOfWeek || [1]).map(d => dNames[d]).join(', ')} • ${(r.shifts || []).join('/')}`;
+    if (r.freqType === 'BIWEEKLY') return `2 Minggu Sekali (${(r.daysOfWeek || [1]).map(d => dNames[d]).join(', ')}) • ${(r.shifts || []).join('/')}`;
+    if (r.freqType === 'MONTHLY_DATES') return `Setiap Tanggal ${(r.datesOfMonth || []).join(', ') || '-'} • ${(r.shifts || []).join('/')}`;
+    return r.freqType;
+  }
+
+  // PENTING: Hitungan Badge Operasional HANYA menghitung tiket yang sudah masuk jam kerja hari ini!
   function getAmCounts() {
     const u = state.currentUser;
-    if (!u) return { total: 0, staff: 0, op: 0, mo: 0 };
+    if (!u) return { total: 0, staff: 0, op: 0, mo: 0, scheduledFuture: 0, scheduledAllActive: 0 };
     const role = getNormalizedRole(u);
     const myName = u.idUser;
     const myGrup = (u.grup || '').toUpperCase();
 
-    const staffCnt = state.amTickets.filter(t =>
+    const activeVisibleNow = state.amTickets.filter(t => t.status !== 'CLOSED' && isTicketVisibleForWorkNow(t));
+    const futureHeld = state.amTickets.filter(t => t.status !== 'CLOSED' && !isTicketVisibleForWorkNow(t));
+
+    const staffCnt = activeVisibleNow.filter(t =>
       (t.status === 'UNASSIGNED' || t.status === 'WAITING_VERIFY' || t.helpRequested) &&
       (role === 'ADMIN' || role === 'PLANNER' || t.grup === myGrup)
     ).length;
 
-    const opCnt = state.amTickets.filter(t =>
+    const opCnt = activeVisibleNow.filter(t =>
       (t.status === 'ASSIGNED' || t.status === 'IN_PROGRESS') &&
       t.executorRole === 'OPERATOR' &&
       (role !== 'OPERATOR' ? (role === 'ADMIN' || t.grup === myGrup) : isUserExecutorOfTicket(u, t))
     ).length;
 
-    const moCnt = state.amTickets.filter(t =>
+    const moCnt = activeVisibleNow.filter(t =>
       (t.status === 'ASSIGNED' || t.status === 'IN_PROGRESS') &&
       (t.executorRole === 'MO' || (t.assistExecutors || []).includes(myName)) &&
       (role !== 'MO' ? (role === 'ADMIN' || t.grup === myGrup) : isUserExecutorOfTicket(u, t))
@@ -1932,20 +2704,33 @@
     else if (role === 'MO') personalTotal = moCnt;
     else personalTotal = opCnt;
 
-    return { total: personalTotal, staff: staffCnt, op: opCnt, mo: moCnt };
+    return {
+      total: personalTotal,
+      staff: staffCnt,
+      op: opCnt,
+      mo: moCnt,
+      scheduledFuture: futureHeld.length,
+      scheduledAllActive: state.amTickets.filter(t => t.status !== 'CLOSED').length
+    };
   }
 
-  function renderAmTicketCard(t, actionButtonsHtml) {
+  function renderAmTicketCard(t, actionButtonsHtml, { showQuickMoSelect = false } = {}) {
     ensureTicketPointsReady(t);
     const pts = t.pointResults || [];
     const doneCnt = countCompletedPoints(pts);
     const okCnt = pts.filter(p => p.status === 'OK').length;
     const ngCnt = pts.filter(p => p.status === 'NG').length;
+    const visibleNow = isTicketVisibleForWorkNow(t);
+    const cands = showQuickMoSelect ? getCandidatesForGroupRole(t.grup, t.targetRole) : [];
+    const curVal = t.executorName ? `${t.executorName}|${t.executorRole || 'MO'}` : '';
 
     return `
-      <div class="sap-card rounded-xl overflow-hidden flex flex-col ${t.helpRequested ? 'border-2 border-[#BB0000]' : ''}">
+      <div class="sap-card rounded-xl overflow-hidden flex flex-col ${t.helpRequested ? 'border-2 border-[#BB0000]' : !visibleNow && t.status !== 'CLOSED' ? 'border-dashed border-[#5D36FF]' : ''}">
         <div class="px-3 py-2 bg-[#F8FAFC] border-b flex items-center justify-between gap-2">
-          <span class="text-[11px] font-bold text-[#354A5F] tabular-nums">${escapeHtml(t.planDate)} • ${escapeHtml(t.shiftCode)} (Grup ${escapeHtml(t.grup)})</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[11px] font-bold text-[#354A5F] tabular-nums">${escapeHtml(t.planDate)} • ${escapeHtml(t.shiftCode)} (Grup ${escapeHtml(t.grup)})</span>
+            ${!visibleNow && t.status !== 'CLOSED' ? `<span class="px-1.5 py-0.5 rounded bg-[#F2EEFF] text-[#5D36FF] text-[9px] font-bold">⏳ Menunggu Hari/Shift</span>` : ''}
+          </div>
           ${amStatusBadge(t.status)}
         </div>
         <div class="p-3.5 flex-1 space-y-2 text-xs">
@@ -1960,7 +2745,22 @@
           </div>
           <p class="text-[#556B82] leading-snug">${escapeHtml(t.detail)}</p>
 
-          ${t.executorName ? `
+          ${showQuickMoSelect && t.status !== 'CLOSED' ? `
+            <div class="bg-[#F8FAFC] border rounded-lg p-2 space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-bold text-[#354A5F]">
+                <span>Pilih / Ganti Langsung Nama Eksekutor:</span>
+                ${t.suggestedMo ? `<span class="text-[#5D36FF]">Rolling: ${escapeHtml(t.suggestedMo)}</span>` : ''}
+              </div>
+              <select onchange="amQuickAssignInline('${t.id}', this.value)" class="sap-input px-2 py-1.5 text-xs font-semibold">
+                <option value="">-- Belum Di-Assign --</option>
+                ${cands.map(c => {
+                  const v = `${c.idUser}|${getNormalizedRole(c)}`;
+                  return `<option value="${escapeAttr(v)}" ${v === curVal ? 'selected' : ''}>[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)} ${c.idUser === t.suggestedMo ? '★' : ''}</option>`;
+                }).join('')}
+              </select>
+              ${(t.assistExecutors || []).length ? `<div class="text-[11px] text-[#5D36FF] font-bold">+ MO Bantuan: ${escapeHtml(t.assistExecutors.join(', '))}</div>` : ''}
+            </div>
+          ` : t.executorName ? `
             <div class="text-[11px] bg-[#F3F5F7] px-2.5 py-1.5 rounded-lg space-y-0.5">
               <div>Eksekutor Utama: <strong class="text-brand">${escapeHtml(t.executorName)}</strong> (${escapeHtml(t.executorRole)})</div>
               ${(t.assistExecutors || []).length ? `<div class="text-[#5D36FF] font-bold">+ MO Bantuan: ${escapeHtml(t.assistExecutors.join(', '))}</div>` : ''}
@@ -2003,27 +2803,28 @@
     const cnt = getAmCounts();
     const isAdmOrStaff = role === 'ADMIN' || role === 'STAFF' || role === 'PLANNER';
     const cards = [
-      { id: 'am_admin', label: 'Input Schedule & Nozzle', desc: 'Upload Planning Excel/PDF & Nomor Nozzle Aktif', icon: 'calendar', tint: 'bg-[#EBF4FD] text-[#0A6ED1]', badge: 0, show: isAdmOrStaff },
-      { id: 'am_standards', label: 'Master Standar & Parameter', desc: 'Setting Poin Cek, Foto Std, Action & GSheet', icon: 'gear', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
-      { id: 'am_staff', label: 'Wadah Tiket Staff', desc: 'Assign OP/MO, +Tambah MO Bantuan & Verif', icon: 'users', tint: 'bg-[#FEF3E8] text-[#E9730C]', badge: cnt.staff, show: true },
-      { id: 'am_op', label: 'Wadah AM Operator', desc: 'Pengecekan Mesin & Persiapan Shift', icon: 'check', tint: 'bg-[#EAF8F0] text-[#107E3E]', badge: cnt.op, show: role !== 'MO' },
-      { id: 'am_mo', label: 'Wadah AM Maintenance (MO)', desc: 'Dokumentasi Before/After Nozzle & Teflon', icon: 'wrench', tint: 'bg-[#E8F7FA] text-[#007799]', badge: cnt.mo, show: role !== 'OPERATOR' },
-      { id: 'am_history', label: 'History & Laporan AM', desc: 'Arsip Lengkap Foto Poin & Export CSV', icon: 'history', tint: 'bg-[#ECEFF3] text-[#354A5F]', badge: 0, show: true }
+      { id: 'am_admin', label: 'Input Schedule & Generator', desc: 'Upload Planning, Parameter Generator & Nozzle', icon: 'calendar', tint: 'bg-[#EBF4FD] text-[#0A6ED1]', badge: 0, show: isAdmOrStaff },
+      { id: 'am_scheduled', label: 'Wadah Jadwal Admin', desc: `Daftar Tiket Terjadwal (${cnt.scheduledFuture} Besok/Mendatang) & Edit Isi`, icon: 'folder', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
+      { id: 'am_standards', label: 'Master Standar & Parameter', desc: 'Setting Poin Cek, Foto Std, Frekuensi & GSheet', icon: 'gear', tint: 'bg-[#ECEFF3] text-[#354A5F]', badge: 0, show: isAdmOrStaff },
+      { id: 'am_staff', label: 'Wadah Tiket Staff (Hari Ini)', desc: 'Assign OP/MO, Ganti MO, +Bantuan & Verifikasi', icon: 'users', tint: 'bg-[#FEF3E8] text-[#E9730C]', badge: cnt.staff, show: true },
+      { id: 'am_op', label: 'Wadah AM Operator (Hari Ini)', desc: 'Tugas AM Operator Jam Kerja Hari Ini', icon: 'check', tint: 'bg-[#EAF8F0] text-[#107E3E]', badge: cnt.op, show: role !== 'MO' },
+      { id: 'am_mo', label: 'Wadah AM MO (Hari Ini)', desc: 'Tugas Dokumentasi Nozzle & Mesin Hari Ini', icon: 'wrench', tint: 'bg-[#E8F7FA] text-[#007799]', badge: cnt.mo, show: role !== 'OPERATOR' },
+      { id: 'am_history', label: 'History & Laporan AM', desc: 'Arsip Lengkap Foto Poin & Export CSV', icon: 'history', tint: 'bg-[#F3F5F7] text-[#354A5F]', badge: 0, show: true }
     ];
 
     const shift = getActiveShiftInfo();
-    const wk = getWeekIndex(amUi.planDate);
+    const todayStr = localYmd();
 
     return `
       <div class="space-y-4">
         <div class="sap-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div class="text-xs text-[#556B82]">
-            Shift Aktif: <strong class="text-brand">${escapeHtml(shift.label)} (Grup ${escapeHtml(shift.activeGroup)})</strong> •
-            Minggu Ke-${wk + 1}: <strong class="text-[#5D36FF]">${wk % 2 === 1 ? 'Siklus Teflon 2-Mingguan + Rolling MO' : 'Siklus Rolling MO Mingguan'}</strong>
+            Hari Kerja Aktif: <strong>${todayStr}</strong> • Shift: <strong class="text-brand">${escapeHtml(shift.label)} (Grup ${escapeHtml(shift.activeGroup)})</strong>
+            ${cnt.scheduledFuture > 0 ? `• <span class="text-[#5D36FF] font-bold">⏳ ${cnt.scheduledFuture} Tiket Terjadwal Menunggu Hari/Shift Berikutnya</span>` : ''}
           </div>
           ${isAdmOrStaff ? `<button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket AM Manual</button>` : ''}
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           ${cards.filter(c => c.show).map(c => `
             <button type="button" onclick="navigateTo('${c.id}')" class="relative sap-card rounded-xl p-3.5 text-left flex flex-col gap-2.5 active:scale-95 transition hover:border-[#0A6ED1]">
               ${waBadgeHtml(c.badge)}
@@ -2039,6 +2840,121 @@
     `;
   }
 
+  // WADAH BARU: WADAH JADWAL ADMIN (LIHAT & EDIT TIKET BESOK/MENDATANG MAUPUN HARI INI)
+  function viewAmScheduledAdminBucket() {
+    const todayStr = localYmd();
+    const q = (amUi.schedSearch || '').toLowerCase();
+    const allOpen = state.amTickets.filter(t => t.status !== 'CLOSED');
+    const todayList = allOpen.filter(t => isTicketVisibleForWorkNow(t));
+    const upcomingList = allOpen.filter(t => !isTicketVisibleForWorkNow(t));
+
+    let base = allOpen;
+    if (amUi.schedFilter === 'TODAY') base = todayList;
+    else if (amUi.schedFilter === 'UPCOMING') base = upcomingList;
+
+    const filtered = base.filter(t => {
+      if (amUi.schedGrup !== 'ALL' && t.grup !== amUi.schedGrup) return false;
+      if (q && !`${t.machineName} ${t.typeLabel} ${t.executorName} ${t.planDate} ${t.detail}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).sort((a, b) => (a.planDate || '').localeCompare(b.planDate || ''));
+
+    return `
+      <div class="space-y-4">
+        <div class="bg-[#F2EEFF] border border-[#D5C9FF] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-bold text-[#5D36FF]">📅 Wadah Jadwal Terpusat Admin &amp; Staff</div>
+            <div class="text-[11px] text-[#22262A]">Tiket bertanggal besok/mendatang disimpan aman di wadah ini (tidak memenuhi wadah kerja OP/MO hari ini) dan otomatis turun tepat saat tanggal &amp; jam kerja shift-nya tiba. Anda bisa mengedit isi tiket atau mengganti nama MO kapan saja.</div>
+          </div>
+          <button type="button" onclick="amOpenManualModal()" class="px-3.5 py-2 rounded-lg bg-[#5D36FF] text-white font-bold shrink-0">+ Buat Jadwal Baru</button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="amSetSchedFilter('UPCOMING')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${amUi.schedFilter === 'UPCOMING' ? 'bg-[#5D36FF] text-white border-[#5D36FF]' : 'bg-white text-[#5D36FF]'}">⏳ Menunggu Hari / Shift Besok (${upcomingList.length})</button>
+            <button type="button" onclick="amSetSchedFilter('TODAY')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${amUi.schedFilter === 'TODAY' ? 'bg-[#107E3E] text-white border-[#107E3E]' : 'bg-white text-[#107E3E]'}">▶ Aktif Jam Kerja Hari Ini (${todayList.length})</button>
+            <button type="button" onclick="amSetSchedFilter('ALL')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${amUi.schedFilter === 'ALL' ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">Semua Jadwal Aktif (${allOpen.length})</button>
+          </div>
+          <div class="flex gap-2">
+            <select onchange="window.amUi.schedGrup=this.value; renderCurrentView();" class="sap-input px-2.5 py-1.5 text-xs font-bold w-32">
+              <option value="ALL" ${amUi.schedGrup === 'ALL' ? 'selected' : ''}>Semua Grup</option>
+              ${['A', 'B', 'C', 'NS'].map(g => `<option value="${g}" ${amUi.schedGrup === g ? 'selected' : ''}>Grup ${g}</option>`).join('')}
+            </select>
+            <input type="text" value="${escapeAttr(amUi.schedSearch)}" oninput="window.amUi.schedSearch=this.value; renderCurrentView();" placeholder="Cari tanggal / mesin / MO..." class="sap-input px-3 py-1.5 text-xs w-48" />
+          </div>
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">
+            Tidak ada tiket pada filter ini (${amUi.schedFilter === 'UPCOMING' ? 'Belum ada jadwal untuk besok/mendatang' : 'Kosong'}).
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${filtered.map(t => {
+              const canEdit = canStaffManageAm(t.grup);
+              return renderAmTicketCard(t, canEdit ? `
+                <button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="flex-1 py-2 rounded-lg btn-brand text-xs font-bold">✎ Edit Isi / Tanggal / Mesin</button>
+                <button type="button" onclick="amConfirmDeleteTicket('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] bg-white text-xs font-bold">Hapus</button>
+              ` : `<span class="text-[11px] text-[#6A6D70]">Terjadwal: ${escapeHtml(t.planDate)}</span>`, { showQuickMoSelect: canEdit });
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function renderGeneratorRulesTableHtml() {
+    const rules = state.amConfig.generatorRules || [];
+    return `
+      <div class="space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="font-bold text-xs uppercase text-[#354A5F]">Parameter Aturan Generator Jadwal (Dapat Diatur Penuh oleh Admin)</h4>
+            <p class="text-[11px] text-[#6A6D70]">Tentukan kegiatan apa saja yang diturunkan, apakah setiap hari, hari tertentu, atau tanggal tertentu (1–31).</p>
+          </div>
+          <button type="button" onclick="amOpenRuleModal('')" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white text-xs font-bold">+ Tambah Aturan Jadwal</button>
+        </div>
+        <div class="overflow-x-auto border rounded-xl bg-white">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-[#F5F6F7] border-b text-[11px] uppercase text-[#556B82]">
+              <tr>
+                <th class="p-2.5 text-center">Aktif</th>
+                <th class="p-2.5">Nama Aturan &amp; Kegiatan</th>
+                <th class="p-2.5">Frekuensi / Hari / Tanggal</th>
+                <th class="p-2.5 text-center">Saat Upload File</th>
+                <th class="p-2.5 text-center">Tombol Generator</th>
+                <th class="p-2.5 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              ${rules.map(r => {
+                const act = getActivityDef(r.activityId);
+                const isCal = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY_DATES'].includes(r.freqType);
+                return `
+                  <tr class="hover:bg-[#F8FAFC] ${r.enabled ? '' : 'opacity-50'}">
+                    <td class="p-2.5 text-center">
+                      <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="amToggleRuleEnabled('${escapeAttr(r.id)}', this.checked)" class="w-4 h-4 accent-[#107E3E] cursor-pointer" />
+                    </td>
+                    <td class="p-2.5">
+                      <div class="font-bold text-[#22262A]">${escapeHtml(r.name)}</div>
+                      <div class="text-[11px] text-[#E9730C] font-semibold">${escapeHtml(act?.label || r.activityId)} • Role: ${r.targetRole} ${r.autoAssignRollingMo ? '• <span class="text-[#5D36FF]">Auto-MO</span>' : ''}</div>
+                    </td>
+                    <td class="p-2.5 text-[11px] font-semibold text-brand">${escapeHtml(describeRuleFreq(r))}</td>
+                    <td class="p-2.5 text-center">${r.includeInFileUpload ? '✅' : '—'}</td>
+                    <td class="p-2.5 text-center">${isCal && r.includeInRoutineBtn ? '✅' : '—'}</td>
+                    <td class="p-2.5 text-right whitespace-nowrap space-x-1">
+                      ${isCal ? `<button type="button" onclick="amRunAdminRuleGenerator('${escapeAttr(r.id)}')" class="px-2 py-1 rounded bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] font-bold text-[11px]">Tarik Jadwal</button>` : ''}
+                      <button type="button" onclick="amOpenRuleModal('${escapeAttr(r.id)}')" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Setting</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
   function viewAmStandardsAdmin() {
     const curAct = state.amConfig.activityTypes.find(a => a.id === amUi.selectedActId) || state.amConfig.activityTypes[0];
     const tp = state.amConfig.ticketParams || {};
@@ -2047,8 +2963,9 @@
       <div class="sap-card rounded-xl overflow-hidden">
         <div class="flex border-b bg-[#F5F6F7] p-1 gap-1 overflow-x-auto">
           <button type="button" onclick="amSelectStdTab('activities')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'activities' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">1. Standar Kegiatan, Poin &amp; Foto Std</button>
-          <button type="button" onclick="amSelectStdTab('params')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'params' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">2. Setting Action, Label OK/NG &amp; Aturan Tiket</button>
-          <button type="button" onclick="amSelectStdTab('gsheet')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'gsheet' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">3. Sync Google Sheet AM</button>
+          <button type="button" onclick="amSelectStdTab('rules')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'rules' ? 'bg-white text-[#E9730C] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">2. Parameter Frekuensi Generator</button>
+          <button type="button" onclick="amSelectStdTab('params')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'params' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">3. Action, Label OK/NG &amp; Jam Tayang</button>
+          <button type="button" onclick="amSelectStdTab('gsheet')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'gsheet' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">4. Sync Google Sheet AM</button>
         </div>
 
         ${amUi.stdTab === 'activities' ? `
@@ -2071,7 +2988,7 @@
                 <div class="min-w-0 space-y-0.5 text-xs">
                   <div class="font-extrabold text-sm text-[#22262A]">${escapeHtml(curAct.label)} <span class="text-[11px] font-mono text-brand">[${escapeHtml(curAct.id)}]</span></div>
                   <div class="text-[11px] text-[#556B82]"><strong>Kondisi Standar:</strong> ${escapeHtml(curAct.stdCondition)}</div>
-                  <div class="text-[11px] text-[#6A6D70]">Mode Dokumentasi: <strong>${curAct.mode === 'NOZZLE' ? 'Mengikuti Nomor Nozzle Aktif Tiap Mesin (Misal 8 Nozzle = Wajib 8 Pasang Foto Before/After)' : `Daftar Poin Bagian (${(curAct.points || []).length} Bagian = Wajib ${(curAct.points || []).length} Pasang Foto Before/After)`}</strong></div>
+                  <div class="text-[11px] text-[#6A6D70]">Mode Dokumentasi: <strong>${curAct.mode === 'NOZZLE' ? 'Mengikuti Nomor Nozzle Aktif Tiap Mesin' : `Daftar Poin Bagian (${(curAct.points || []).length} Bagian)`}</strong></div>
                 </div>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
@@ -2083,10 +3000,10 @@
             ${curAct.mode === 'NOZZLE' ? `
               <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-4 text-xs text-[#22262A] space-y-2">
                 <div class="font-bold text-brand">ℹ Mode Auto-Nozzle Aktif untuk "${escapeHtml(curAct.label)}"</div>
-                <p>Pada mode ini, sistem otomatis membuat daftar poin wajib Foto Before &amp; After sesuai nomor <strong>Nozzle Aktif</strong> tiap mesin (contoh: mesin 8 Nozzle = otomatis 8 kartu foto Before/After; mesin 12 Nozzle = 12 kartu foto Before/After) menggunakan Kondisi Standar &amp; Foto Standar di atas.</p>
+                <p>Jumlah kartu wajib Foto Before &amp; After mengikuti nomor <strong>Nozzle Aktif</strong> tiap mesin.</p>
                 <div class="pt-1 flex flex-wrap gap-2">
-                  <button type="button" onclick="amOpenActivityModal('${escapeAttr(curAct.id)}')" class="px-3 py-1.5 rounded-lg btn-brand font-bold">Ubah Foto Standar / Ubah ke Mode Poin Bagian Manual</button>
-                  <button type="button" onclick="navigateTo('am_admin')" class="px-3 py-1.5 rounded-lg bg-white border border-[#0A6ED1] text-brand font-bold">Atur Nomor Nozzle per Mesin</button>
+                  <button type="button" onclick="amOpenActivityModal('${escapeAttr(curAct.id)}')" class="px-3 py-1.5 rounded-lg btn-brand font-bold">Ubah Foto Standar / Mode</button>
+                  <button type="button" onclick="navigateTo('am_admin')" class="px-3 py-1.5 rounded-lg bg-white border border-[#0A6ED1] text-brand font-bold">Atur Nomor Nozzle Mesin</button>
                 </div>
               </div>
             ` : `
@@ -2107,6 +3024,10 @@
               </div>
             `}
           </div>
+        ` : amUi.stdTab === 'rules' ? `
+          <div class="p-4">
+            ${renderGeneratorRulesTableHtml()}
+          </div>
         ` : amUi.stdTab === 'params' ? `
           <form onsubmit="amSaveGeneralParams(event)" class="p-4 space-y-4 text-xs">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F8FAFC] border rounded-xl p-3.5">
@@ -2122,35 +3043,35 @@
 
             <div class="bg-[#F8FAFC] border rounded-xl p-3.5 space-y-2">
               <label class="font-bold block text-[#354A5F] uppercase">Daftar Pilihan Action / Tindakan Standar (1 Baris = 1 Pilihan Dropdown)</label>
-              <textarea id="amCfgActionsTxt" rows="6" class="sap-input p-2.5 font-mono text-xs">${escapeHtml((state.amConfig.actionOptions || []).join('\n'))}</textarea>
+              <textarea id="amCfgActionsTxt" rows="5" class="sap-input p-2.5 font-mono text-xs">${escapeHtml((state.amConfig.actionOptions || []).join('\n'))}</textarea>
             </div>
 
             <div class="bg-[#F8FAFC] border rounded-xl p-3.5 space-y-2.5">
-              <div class="font-bold text-[#354A5F] uppercase">Aturan Validasi Tiket &amp; Dokumentasi</div>
-              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgMustPhoto" type="checkbox" ${tp.mandatoryPhotoPerPoint !== false ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> <span>Wajib Foto Before &amp; Foto After di SETIAP Poin / Nozzle (Tidak bisa Lapor Selesai jika kurang 1 foto pun)</span></label>
-              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgMustNgNote" type="checkbox" ${tp.mandatoryNoteOnNg !== false ? 'checked' : ''} class="w-4 h-4 accent-[#E9730C]" /> <span>Wajib pilih Action &amp; isi Catatan jika teknisi memilih tombol TIDAK OK</span></label>
-              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgAutoAbn" type="checkbox" ${tp.autoCreateAbnOnNg ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> <span>Otomatis terbitkan tiket Abnormality baru jika ada poin AM yang berstatus TIDAK OK</span></label>
+              <div class="font-bold text-[#354A5F] uppercase">Aturan Jam Tayang Tiket &amp; Validasi Dokumentasi</div>
+              <label class="flex items-center gap-2 cursor-pointer font-semibold text-[#5D36FF]">
+                <input id="amCfgGateHour" type="checkbox" ${tp.gateByShiftHour !== false ? 'checked' : ''} class="w-4 h-4 accent-[#5D36FF]" />
+                <span>Tampilkan tiket di Wadah Staff/OP/MO HANYA saat tanggal &amp; jam kerja shift hari ini tiba (Tiket besok baru muncul besok)</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgMustPhoto" type="checkbox" ${tp.mandatoryPhotoPerPoint !== false ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> <span>Wajib Foto Before &amp; Foto After di SETIAP Poin / Nozzle</span></label>
+              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgMustNgNote" type="checkbox" ${tp.mandatoryNoteOnNg !== false ? 'checked' : ''} class="w-4 h-4 accent-[#E9730C]" /> <span>Wajib pilih Action &amp; isi Catatan jika memilih TIDAK OK</span></label>
+              <label class="flex items-center gap-2 cursor-pointer font-semibold"><input id="amCfgAutoAbn" type="checkbox" ${tp.autoCreateAbnOnNg ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> <span>Otomatis terbitkan tiket Abnormality jika ada poin berstatus TIDAK OK</span></label>
             </div>
 
             <button type="submit" class="px-5 py-2.5 btn-brand rounded-lg font-bold">Simpan Semua Parameter &amp; Sinkronkan</button>
           </form>
         ` : `
           <div class="p-4 space-y-4 text-xs">
-            <div class="bg-[#EAF8F0] border border-[#BAE8CD] rounded-xl p-3.5 text-[#22262A]">
-              <strong>Fleksibel 2 Cara:</strong> Admin bisa mengedit parameter langsung di tab aplikasi ini, ATAU mengelolanya lewat <strong>Google Sheet</strong> (File → Share → Publish to web → CSV) lalu tempel link-nya di bawah.
-            </div>
-
             <div class="bg-[#F8FAFC] border rounded-xl p-4 space-y-2.5">
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <div>
                   <div class="font-bold text-[#107E3E] uppercase">A. Google Sheet Master Kegiatan, Poin Cek &amp; URL Foto Standar</div>
                   <div class="text-[11px] text-[#6A6D70]">Kolom: <code>KODE_KEGIATAN, NAMA_KEGIATAN, MODE, TARGET_ROLE, NAMA_POIN_BAGIAN, KONDISI_STANDAR, URL_FOTO_STANDAR, FILTER_MESIN</code></div>
                 </div>
-                <button type="button" onclick="amDownloadStdTemplateCsv('std')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
+                <button type="button" onclick="amDownloadStdTemplateCsv('std')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Template CSV</button>
               </div>
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="amGsStdUrl" type="url" value="${escapeAttr(state.amConfig.gsheetStdCsvUrl || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" class="sap-input px-3 py-2 flex-1" />
-                <button type="button" onclick="amSyncFromGSheet('std')" class="px-4 py-2 bg-[#107E3E] text-white rounded-lg font-bold shrink-0">↻ Sync Standar dari GSheet</button>
+                <button type="button" onclick="amSyncFromGSheet('std')" class="px-4 py-2 bg-[#107E3E] text-white rounded-lg font-bold shrink-0">↻ Sync Standar GSheet</button>
               </div>
             </div>
 
@@ -2160,11 +3081,11 @@
                   <div class="font-bold text-brand uppercase">B. Google Sheet Master Mesin, Nomor Nozzle Aktif &amp; Siklus AM</div>
                   <div class="text-[11px] text-[#6A6D70]">Kolom: <code>KODE_MESIN, ALIAS_PLANNING, NOZZLE_AKTIF_LIST (1;2;3...), ORING_SHIFTLY, ROLLING_MINGGUAN, TEFLON_2MINGGUAN, BASIC_CONDITION</code></div>
                 </div>
-                <button type="button" onclick="amDownloadStdTemplateCsv('mach')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
+                <button type="button" onclick="amDownloadStdTemplateCsv('mach')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Template CSV</button>
               </div>
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="amGsMachUrl" type="url" value="${escapeAttr(state.amConfig.gsheetMachCsvUrl || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" class="sap-input px-3 py-2 flex-1" />
-                <button type="button" onclick="amSyncFromGSheet('mach')" class="px-4 py-2 btn-brand rounded-lg font-bold shrink-0">↻ Sync Mesin &amp; Nozzle GSheet</button>
+                <button type="button" onclick="amSyncFromGSheet('mach')" class="px-4 py-2 btn-brand rounded-lg font-bold shrink-0">↻ Sync Mesin GSheet</button>
               </div>
             </div>
           </div>
@@ -2177,70 +3098,107 @@
     const pv = amUi.parsedPreview;
     return `
       <div class="space-y-4">
-        <div class="sap-card rounded-xl p-4 space-y-3">
+        <!-- KOTAK 1: UPLOAD PLANNING & GENERATOR BERBASIS PARAMETER ADMIN -->
+        <div class="sap-card rounded-xl p-4 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="font-bold text-xs uppercase text-[#354A5F]">1. Upload File Planning Produksi (Excel .xlsx / PDF) &amp; Generator Rutin</h3>
-              <p class="text-[11px] text-[#6A6D70]">Otomatis menerjemahkan Planning Liquid 2 menjadi tiket berstandar poin dokumentasi Before/After.</p>
+              <h3 class="font-bold text-xs uppercase text-[#354A5F]">1. Upload File Planning (Excel/PDF) &amp; Generator Berbasis Parameter Admin</h3>
+              <p class="text-[11px] text-[#6A6D70]">Menurunkan jadwal mengikuti tabel <strong>Parameter Aturan Generator</strong> di bawah. Tiket untuk besok/minggu depan otomatis muncul hanya ketika tanggal kerjanya tiba.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="navigateTo('am_standards')" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">⚙ Master Standar &amp; Foto Std</button>
+              <button type="button" onclick="navigateTo('am_scheduled')" class="px-3 py-1.5 rounded-lg bg-[#F2EEFF] border border-[#5D36FF] text-[#5D36FF] text-[11px] font-bold">📅 Lihat Wadah Jadwal Admin</button>
               <button type="button" onclick="amDownloadExcelTemplate()" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white text-[11px] font-bold">⬇ Template CSV</button>
               <button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-[11px] font-bold">+ Input Manual</button>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch">
             <label class="md:col-span-2 border-2 border-dashed border-[#0A6ED1] bg-[#EBF4FD]/40 hover:bg-[#EBF4FD] rounded-xl p-4 flex flex-col items-center justify-center cursor-pointer text-center transition">
               ${svgIcon('file', 'w-6 h-6 text-brand mb-1')}
               <span class="text-xs font-bold text-brand">Klik untuk Upload File Excel (.xlsx / .csv) atau PDF Planning</span>
-              <span class="text-[11px] text-[#6A6D70]">Mendukung format Planning Departemen Liquid 2 (MIM/LIQ2/GEN/FRM033) &amp; Template Jadwal AM</span>
+              <span class="text-[11px] text-[#6A6D70]">Otomatis memproses seluruh sheet tanggal berdasarkan aturan yang dicentang "Saat Upload File" di bawah</span>
               <input type="file" accept=".xlsx,.xls,.csv,.pdf" class="hidden" onchange="amHandleScheduleFile(event)" />
             </label>
 
-            <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2 text-xs">
-              <div>
-                <label class="font-bold text-[10px] text-[#6A6D70] uppercase block mb-1">Tanggal Jadwal Rutin</label>
-                <input id="amPlanDateInput" type="date" value="${amUi.planDate}" onchange="window.amUi.planDate=this.value" class="sap-input px-2.5 py-1.5 text-xs" />
+            <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2 text-xs flex flex-col justify-between">
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="font-bold text-[10px] text-[#6A6D70] uppercase block mb-1">Dari Tanggal</label>
+                  <input id="amPlanDateInput" type="date" value="${amUi.planDate}" onchange="window.amUi.planDate=this.value; if(window.amUi.planEndDate<this.value){window.amUi.planEndDate=this.value; document.getElementById('amPlanEndDateInput').value=this.value;}" class="sap-input px-2 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label class="font-bold text-[10px] text-[#6A6D70] uppercase block mb-1">Sampai Tanggal</label>
+                  <input id="amPlanEndDateInput" type="date" value="${amUi.planEndDate}" onchange="window.amUi.planEndDate=this.value" class="sap-input px-2 py-1.5 text-xs" />
+                </div>
               </div>
-              <button type="button" onclick="amQuickGenerateRoutine('ROLLING_MINGGUAN')" class="w-full py-2 rounded-lg bg-[#5D36FF] text-white font-bold text-[11px]">🔄 Generate Rolling MO Mingguan</button>
-              <button type="button" onclick="amQuickGenerateRoutine('BASIC_CONDITION')" class="w-full py-2 rounded-lg bg-[#107E3E] text-white font-bold text-[11px]">✓ Generate Basic Condition Semua Mesin</button>
+              <button type="button" onclick="amRunAdminRuleGenerator('')" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs shadow">
+                ⚡ Tarik &amp; Susun Jadwal Sesuai Parameter Admin
+              </button>
             </div>
           </div>
 
+          <!-- PREVIEW HASIL GENERATOR + DROPDOWN GANTI MO LANGSUNG -->
           ${pv ? `
-            <div class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-xl p-3.5 space-y-3">
+            <div class="bg-[#FEF3E8] border-2 border-[#E9730C] rounded-xl p-3.5 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div class="text-xs font-bold text-[#E9730C]">Preview: ${escapeHtml(pv.sourceFileName)} (${pv.tickets.length} Tiket)</div>
-                  <div class="text-[11px] text-[#556B82]">Tanggal: <strong>${escapeHtml(pv.planDate)}</strong> ${pv.keteranganNotes.length ? `• Keterangan: <em>"${escapeHtml(pv.keteranganNotes.join('; '))}"</em>` : ''}</div>
+                  <div class="text-xs font-bold text-[#E9730C]">Preview Sebelum Terbit: ${escapeHtml(pv.sourceFileName)} (${pv.tickets.length} Tiket)</div>
+                  <div class="text-[11px] text-[#556B82]">Tanggal: <strong>${escapeHtml(pv.planDate)}</strong> • Anda dapat langsung memilih/mengganti Nama MO, Tanggal, atau Shift di setiap baris di bawah:</div>
                 </div>
-                <div class="flex gap-2">
-                  <button type="button" onclick="window.amUi.parsedPreview=null; renderCurrentView();" class="px-3 py-1.5 rounded-lg bg-white border text-xs font-bold">Batal</button>
-                  <button type="button" onclick="amPublishDraftTickets()" class="px-4 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold shadow">✓ Terbitkan Semua ke Wadah Staff</button>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" onclick="amApplyRollingMoToAllPreview()" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">★ Isi Semua dengan Rolling MO</button>
+                  <button type="button" onclick="amClearAllPreviewAssignee()" class="px-2.5 py-1.5 rounded-lg bg-white border text-[11px] font-bold">Kosongkan MO (Assign via Staff)</button>
+                  <button type="button" onclick="window.amUi.parsedPreview=null; renderCurrentView();" class="px-2.5 py-1.5 rounded-lg bg-white border text-[#BB0000] text-[11px] font-bold">Batal</button>
+                  <button type="button" onclick="amPublishDraftTickets()" class="px-4 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold shadow">✓ Simpan &amp; Terbitkan (${pv.tickets.length})</button>
                 </div>
               </div>
-              <div class="max-h-72 overflow-y-auto bg-white rounded-lg border divide-y text-xs">
-                ${pv.tickets.map((d, idx) => `
-                  <div class="p-2.5 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="font-bold">${escapeHtml(d.machineName)} — <span class="text-[#E9730C]">${escapeHtml(d.typeLabel)}</span></div>
-                      <div class="text-[11px] text-[#6A6D70]">${d.shiftCode} (Grup ${d.grup}) • Target: ${d.targetRole} ${d.suggestedMo ? `• Rolling MO: <strong>${escapeHtml(d.suggestedMo)}</strong>` : ''}</div>
-                      <div class="text-[11px] text-[#22262A] truncate">${escapeHtml(d.detail)}</div>
+              <div class="max-h-96 overflow-y-auto bg-white rounded-lg border divide-y text-xs">
+                ${pv.tickets.map((d, idx) => {
+                  const cands = getCandidatesForGroupRole(d.grup, d.targetRole);
+                  const willWait = d.planDate > localYmd();
+                  return `
+                    <div class="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#F8FAFC]">
+                      <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="font-extrabold text-[#22262A]">${escapeHtml(d.machineName)}</span>
+                          <span class="text-[#E9730C] font-bold">— ${escapeHtml(d.typeLabel)}</span>
+                          ${willWait ? `<span class="px-1.5 py-0.5 rounded bg-[#F2EEFF] text-[#5D36FF] text-[10px] font-bold">Tayang ${escapeHtml(d.planDate)}</span>` : `<span class="px-1.5 py-0.5 rounded bg-[#EAF8F0] text-[#107E3E] text-[10px] font-bold">Tayang Hari Ini</span>`}
+                        </div>
+                        <div class="text-[11px] text-[#556B82] truncate">${escapeHtml(d.detail)}</div>
+                      </div>
+                      <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
+                        <input type="date" value="${escapeAttr(d.planDate)}" onchange="amUpdateDraftField(${idx}, 'planDate', this.value)" class="border rounded px-2 py-1 text-[11px] font-semibold" />
+                        <select onchange="amUpdateDraftField(${idx}, 'shiftCode', this.value)" class="border rounded px-1.5 py-1 text-[11px] font-bold">
+                          ${['S1', 'S2', 'S3'].map(s => `<option value="${s}" ${d.shiftCode === s ? 'selected' : ''}>${s} (${getGroupForShiftOnDate(s, d.planDate)})</option>`).join('')}
+                        </select>
+                        <select onchange="amUpdateDraftField(${idx}, 'directAssignee', this.value)" class="border rounded px-2 py-1 text-[11px] font-semibold max-w-[185px] ${d.directAssignee ? 'bg-[#EBF4FD] border-[#0A6ED1] text-brand' : ''}">
+                          <option value="">-- Staff Assign ${d.suggestedMo ? `(Rec: ${escapeHtml(d.suggestedMo)})` : ''} --</option>
+                          ${cands.map(c => {
+                            const v = `${c.idUser}|${getNormalizedRole(c)}`;
+                            return `<option value="${escapeAttr(v)}" ${d.directAssignee === v ? 'selected' : ''}>[${getNormalizedRole(c)}] ${escapeHtml(c.idUser)} ${c.idUser === d.suggestedMo ? '★' : ''}</option>`;
+                          }).join('')}
+                        </select>
+                        <button type="button" onclick="amRemoveDraftItem(${idx})" class="px-2 py-1 rounded text-[#BB0000] font-bold hover:bg-[#FDECEC]">✕</button>
+                      </div>
                     </div>
-                    <button type="button" onclick="amRemoveDraftItem(${idx})" class="px-2 py-1 rounded text-[#BB0000] font-bold">✕</button>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
             </div>
           ` : ''}
+
+          <!-- TABEL PARAMETER ATURAN GENERATOR LANGSUNG DI HALAMAN INI -->
+          <div class="border-t pt-3">
+            ${renderGeneratorRulesTableHtml()}
+          </div>
         </div>
 
+        <!-- KOTAK 2: PENGATURAN NOMOR NOZZLE AKTIF PER MESIN -->
         <div class="sap-card rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="font-bold text-xs uppercase text-[#354A5F]">2. Pengaturan Fleksibel Nomor Nozzle Aktif (1–20) &amp; Siklus AM per Mesin</h3>
-              <p class="text-[11px] text-[#6A6D70]">Jumlah nozzle aktif menentukan berapa foto Before &amp; After yang wajib diambil MO pada mesin tersebut.</p>
+              <h3 class="font-bold text-xs uppercase text-[#354A5F]">2. Pengaturan Fleksibel Nomor Nozzle Aktif (1–20) &amp; Kelompok Mesin</h3>
+              <p class="text-[11px] text-[#6A6D70]">Jumlah nozzle aktif menentukan berapa pasang foto Before &amp; After yang wajib diambil MO.</p>
             </div>
             <div class="flex items-center gap-2">
               <div class="text-[11px] flex items-center gap-1 bg-[#F8FAFC] border rounded-lg px-2.5 py-1">
@@ -2258,7 +3216,7 @@
                   <th class="p-2.5">Mesin</th>
                   <th class="p-2.5 text-center">Wajib Foto Nozzle</th>
                   <th class="p-2.5 text-center">O-Ring Shiftly</th>
-                  <th class="p-2.5 text-center">Rolling MO 1x/Mgg</th>
+                  <th class="p-2.5 text-center">Rolling MO</th>
                   <th class="p-2.5 text-center">Teflon 2 Mgg</th>
                   <th class="p-2.5 text-right">Aksi</th>
                 </tr>
@@ -2289,7 +3247,14 @@
     const myGrup = (u.grup || '').toUpperCase();
     const curFilter = amUi.filterGrup === 'ALL' && getNormalizedRole(u) === 'STAFF' ? myGrup : amUi.filterGrup;
 
-    const list = state.amTickets.filter(t => t.status !== 'CLOSED' && (curFilter === 'ALL' || t.grup === curFilter));
+    // HANYA TAMPILKAN TIKET YANG SUDAH MASUK JAM KERJA HARI INI!
+    const list = state.amTickets.filter(t =>
+      t.status !== 'CLOSED' &&
+      isTicketVisibleForWorkNow(t) &&
+      (curFilter === 'ALL' || t.grup === curFilter)
+    );
+    const futureCnt = state.amTickets.filter(t => t.status !== 'CLOSED' && !isTicketVisibleForWorkNow(t) && (curFilter === 'ALL' || t.grup === curFilter)).length;
+
     const needHelp = list.filter(t => t.helpRequested && (t.status === 'ASSIGNED' || t.status === 'IN_PROGRESS'));
     const needVerify = list.filter(t => t.status === 'WAITING_VERIFY');
     const needAssign = list.filter(t => t.status === 'UNASSIGNED');
@@ -2303,7 +3268,12 @@
               <button type="button" onclick="amSetFilterGrup('${g}')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${curFilter === g ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${g === 'ALL' ? 'Semua Grup' : 'Grup ' + g}</button>
             `).join('')}
           </div>
-          ${(getNormalizedRole(u) !== 'OPERATOR' && getNormalizedRole(u) !== 'MO') ? `<button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket Manual</button>` : ''}
+          <div class="flex gap-2">
+            ${futureCnt > 0 && (getNormalizedRole(u) !== 'OPERATOR' && getNormalizedRole(u) !== 'MO') ? `
+              <button type="button" onclick="amUi.schedFilter='UPCOMING'; navigateTo('am_scheduled')" class="px-3 py-1.5 rounded-lg bg-[#F2EEFF] border border-[#5D36FF] text-[#5D36FF] text-xs font-bold">⏳ ${futureCnt} Jadwal Besok/Mendatang</button>
+            ` : ''}
+            ${(getNormalizedRole(u) !== 'OPERATOR' && getNormalizedRole(u) !== 'MO') ? `<button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket Manual</button>` : ''}
+          </div>
         </div>
 
         ${needHelp.length ? `
@@ -2314,8 +3284,9 @@
                 const ok = canStaffManageAm(t.grup) || getNormalizedRole(u) === 'MO';
                 return renderAmTicketCard(t, ok
                   ? `<button type="button" onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#5D36FF] text-white text-xs font-bold shadow">+ Tambah MO Bantuan</button>
-                     ${canStaffManageAm(t.grup) ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="px-2.5 py-2 rounded-lg border text-[11px] font-bold text-[#6A6D70]" title="Ganti Eksekutor Utama">Ubah Utama</button>` : ''}`
-                  : `<span class="text-[11px] text-[#BB0000] font-semibold">Menunggu penambahan MO Bantuan</span>`
+                     ${canStaffManageAm(t.grup) ? `<button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="px-2.5 py-2 rounded-lg border text-[11px] font-bold text-[#6A6D70]">Edit</button>` : ''}`
+                  : `<span class="text-[11px] text-[#BB0000] font-semibold">Menunggu penambahan MO Bantuan</span>`,
+                  { showQuickMoSelect: canStaffManageAm(t.grup) }
                 );
               }).join('')}
             </div>
@@ -2341,14 +3312,16 @@
         ` : ''}
 
         <div class="space-y-2">
-          <div class="text-xs font-bold uppercase text-[#E9730C]">📋 Wajib Assign ke OP / MO (${needAssign.length})</div>
-          ${needAssign.length === 0 ? `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#6A6D70]">Semua tiket AM sudah di-assign.</div>` : `
+          <div class="text-xs font-bold uppercase text-[#E9730C]">📋 Wajib Assign Hari Ini ke OP / MO (${needAssign.length})</div>
+          ${needAssign.length === 0 ? `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#6A6D70]">Tidak ada antrean tiket hari ini yang menunggu di-assign.</div>` : `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               ${needAssign.map(t => {
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, ok
-                  ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="w-full py-2 rounded-lg btn-brand text-xs font-bold">Pilih &amp; Assign OP/MO Grup ${escapeHtml(t.grup)}</button>`
-                  : `<span class="text-[11px] text-[#6A6D70]">Menunggu Assign Staff Grup ${escapeHtml(t.grup)}</span>`
+                  ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="flex-1 py-2 rounded-lg btn-brand text-xs font-bold">Assign OP/MO</button>
+                     <button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="px-3 py-2 rounded-lg border text-xs font-bold">Edit</button>`
+                  : `<span class="text-[11px] text-[#6A6D70]">Menunggu Assign Staff Grup ${escapeHtml(t.grup)}</span>`,
+                  { showQuickMoSelect: ok }
                 );
               }).join('')}
             </div>
@@ -2357,14 +3330,15 @@
 
         ${inProg.length ? `
           <div class="space-y-2">
-            <div class="text-xs font-bold uppercase text-brand">🔧 Sedang Berjalan di OP / MO (${inProg.length})</div>
+            <div class="text-xs font-bold uppercase text-brand">🔧 Sedang Berjalan Hari Ini di OP / MO (${inProg.length})</div>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               ${inProg.map(t => {
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, ok
                   ? `<button type="button" onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#F2EEFF] border border-[#5D36FF] text-[#5D36FF] text-xs font-bold">+ Tambah MO</button>
-                     <button type="button" onclick="amOpenAssignModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BFC6CE] text-[#556B82] bg-white text-[11px] font-bold">Ubah Utama</button>`
-                  : `<span class="text-[11px] text-[#6A6D70]">Dikerjakan ${escapeHtml(t.executorName)}</span>`
+                     <button type="button" onclick="amOpenAdminEditTicketModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BFC6CE] text-[#556B82] bg-white text-[11px] font-bold">Edit</button>`
+                  : `<span class="text-[11px] text-[#6A6D70]">Dikerjakan ${escapeHtml(t.executorName)}</span>`,
+                  { showQuickMoSelect: ok }
                 );
               }).join('')}
             </div>
@@ -2377,8 +3351,10 @@
   function viewAmExecutorBucket(roleTarget) {
     const u = state.currentUser;
     const myRole = getNormalizedRole(u);
+    // HANYA TAMPILKAN TIKET YANG SUDAH MASUK TANGGAL & JAM KERJA HARI INI!
     const list = state.amTickets.filter(t => {
       if (t.status !== 'ASSIGNED' && t.status !== 'IN_PROGRESS') return false;
+      if (!isTicketVisibleForWorkNow(t)) return false;
       const isMyAssist = (t.assistExecutors || []).includes(u.idUser);
       if (t.executorRole !== roleTarget && !(roleTarget === 'MO' && isMyAssist)) return false;
       if (myRole === roleTarget) return isUserExecutorOfTicket(u, t);
@@ -2387,7 +3363,7 @@
     });
 
     if (!list.length) {
-      return `<div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Belum ada tiket AM aktif pada wadah ini.</div>`;
+      return `<div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Belum ada tugas AM aktif untuk jam kerja hari ini pada wadah ini.</div>`;
     }
 
     return `
@@ -2428,14 +3404,16 @@
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([[h.join(','), ...rows].join('\n')], { type: 'text/csv' }));
-    a.download = `LUMAINT_AM_REPORT_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `LUMAINT_AM_REPORT_${localYmd()}.csv`;
     a.click();
   };
 
   function viewAmHistory() {
     const q = (amUi.search || '').toLowerCase();
+    // History fokus menampilkan yang sudah dikerjakan / selesai / aktif hari ini
     const rows = state.amTickets.filter(t =>
-      !q || `${t.machineName} ${t.typeLabel} ${t.executorName} ${(t.assistExecutors || []).join(' ')} ${t.grup} ${t.planDate}`.toLowerCase().includes(q)
+      (t.status === 'CLOSED' || t.status === 'WAITING_VERIFY' || isTicketVisibleForWorkNow(t)) &&
+      (!q || `${t.machineName} ${t.typeLabel} ${t.executorName} ${(t.assistExecutors || []).join(' ')} ${t.grup} ${t.planDate}`.toLowerCase().includes(q))
     );
     return `
       <div class="space-y-3">
@@ -2456,7 +3434,7 @@
   }
 
   // =========================================================================
-  // 9. HOOK KE NAVIGASI UTAMA LUMAINT
+  // 10. HOOK KE NAVIGASI UTAMA LUMAINT
   // =========================================================================
   const _origOpenMain = openMainModule;
   openMainModule = function (modId, label) {
@@ -2480,7 +3458,7 @@
 
   const _origIsEditingAm = isUserEditingForm;
   isUserEditingForm = function () {
-    if (state.currentView === 'am_admin' || state.currentView === 'am_standards' || amExecDraft !== null) return true;
+    if (state.currentView === 'am_admin' || state.currentView === 'am_standards' || state.currentView === 'am_scheduled' || amExecDraft !== null) return true;
     return _origIsEditingAm();
   };
 
@@ -2489,12 +3467,13 @@
     _origChromeAm();
     if (!state.currentUser) return;
     const amTitles = {
-      am_menu: ['Autonomous Maintenance (AM)', 'Standar Poin, Dokumentasi Before/After & Rolling MO'],
-      am_admin: ['Input Schedule & Nomor Nozzle', 'Autonomous Maintenance'],
-      am_standards: ['Master Standar, Action & GSheet AM', 'Pengaturan Admin AM'],
-      am_staff: ['Wadah Tiket Staff (Assign & +Tambah MO)', 'Autonomous Maintenance'],
-      am_op: ['Wadah AM Operator', 'Autonomous Maintenance'],
-      am_mo: ['Wadah AM Maintenance (MO)', 'Autonomous Maintenance'],
+      am_menu: ['Autonomous Maintenance (AM)', 'Generator Parameter, Jadwal Tayang Harian & Foto Standar'],
+      am_admin: ['Input Schedule & Parameter Generator', 'Autonomous Maintenance'],
+      am_scheduled: ['Wadah Jadwal Admin (Terjadwal & Edit Isi)', 'Autonomous Maintenance'],
+      am_standards: ['Master Standar, Frekuensi & GSheet AM', 'Pengaturan Admin AM'],
+      am_staff: ['Wadah Tiket Staff (Jam Kerja Hari Ini)', 'Autonomous Maintenance'],
+      am_op: ['Wadah AM Operator (Hari Ini)', 'Autonomous Maintenance'],
+      am_mo: ['Wadah AM Maintenance MO (Hari Ini)', 'Autonomous Maintenance'],
       am_history: ['History & Dokumentasi AM', 'Autonomous Maintenance']
     };
     if (amTitles[state.currentView]) {
@@ -2516,6 +3495,7 @@
     if (state.currentUser && v && v.startsWith('am_')) {
       if (v === 'am_menu') el.innerHTML = viewAmLauncher();
       else if (v === 'am_admin') el.innerHTML = viewAmAdminSchedule();
+      else if (v === 'am_scheduled') el.innerHTML = viewAmScheduledAdminBucket();
       else if (v === 'am_standards') el.innerHTML = viewAmStandardsAdmin();
       else if (v === 'am_staff') el.innerHTML = viewAmStaffBucket();
       else if (v === 'am_op') el.innerHTML = viewAmExecutorBucket('OPERATOR');
@@ -2530,7 +3510,7 @@
         if ((btn.getAttribute('onclick') || '').includes("'am'")) {
           btn.classList.remove('opacity-80');
           const sub = btn.querySelector('.text-\\[10px\\]');
-          if (sub) sub.textContent = 'Standar, Nozzle & Foto B/A';
+          if (sub) sub.textContent = 'Jadwal, Nozzle & Foto B/A';
         }
       });
     }
