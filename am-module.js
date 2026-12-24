@@ -1,13 +1,9 @@
 // =========================================================================
-// LUMAINT — MODUL AUTONOMOUS MAINTENANCE (AM) V2 (STANDAR POIN & FOTO WAJIB)
-// File: am-module.js
-// Pembaruan V2:
-// 1. Hapus kotak checklist nozzle lama -> ganti sistem Poin Wajib Dokumentasi:
-//    (8 Nozzle = Wajib 8 pasang Foto Before/After + OK/TIDAK OK + Kondisi Std + Foto Std)
-//    (8 Bagian Mesin = Wajib 8 pasang Foto Before/After + OK/TIDAK OK + Kondisi Std + Foto Std)
-// 2. Saat MO Minta Bantuan -> Tombol "+ Tambah MO Bantuan" (Multi-MO, bukan ganti MO)
-// 3. Menu Khusus Admin: Master Standar Kegiatan, Poin Cek, Foto Standar, Parameter Action,
-//    Aturan Tiket + Sync langsung dari Google Sheet (Publish CSV) & Template CSV.
+// LUMAINT — MODUL AUTONOMOUS MAINTENANCE (AM) V2.1
+// Fix V2.1:
+// - Fix tombol pilih Jenis Kegiatan & Tab di Master Standar tidak bisa diklik (window.amUi)
+// - Fix gambar Foto Standar default pecah akibat karakter '&' pada SVG
+// - Seluruh fungsi V2 (Wajib Foto B/A per Poin/Nozzle, +Tambah MO Bantuan, GSheet, Planning) UTUH
 // =========================================================================
 (function () {
   const AM_KEYS = {
@@ -15,8 +11,19 @@
     CONFIG: 'lumaint_app_am_config'
   };
 
+  function escSvgText(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function makeStdSvg(title, subtitle, c1 = '#0A6ED1', c2 = '#354A5F') {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><rect x="14" y="14" width="392" height="212" rx="12" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="6,4"/><text x="50%" y="44%" fill="#FFFFFF" font-family="sans-serif" font-size="17" font-weight="bold" text-anchor="middle">FOTO STANDAR: ${title}</text><text x="50%" y="62%" fill="#E2E8F0" font-family="sans-serif" font-size="13" text-anchor="middle">${subtitle}</text></svg>`;
+    const safeTitle = escSvgText(title);
+    const safeSub = escSvgText(subtitle);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><rect x="14" y="14" width="392" height="212" rx="12" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="6,4"/><text x="50%" y="44%" fill="#FFFFFF" font-family="sans-serif" font-size="16" font-weight="bold" text-anchor="middle">STANDAR: ${safeTitle}</text><text x="50%" y="62%" fill="#E2E8F0" font-family="sans-serif" font-size="13" text-anchor="middle">${safeSub}</text></svg>`;
     return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
   }
 
@@ -25,7 +32,7 @@
     {
       id: 'ORING_SHIFTLY',
       label: 'AM O-Ring Nozzle (Shiftly)',
-      mode: 'NOZZLE', // Otomatis mengikuti jumlah & nomor nozzle aktif mesin (misal 8 nozzle = 8 foto B/A)
+      mode: 'NOZZLE',
       defaultTargetRole: 'MO',
       requireBeforeAfter: true,
       requirePartInput: true,
@@ -115,8 +122,8 @@
 
   const DEFAULT_AM_CONFIG = {
     anchorMonday: '2026-12-14',
-    gsheetStdCsvUrl: '', // URL Publish CSV Google Sheet untuk Master Poin Standar AM
-    gsheetMachCsvUrl: '', // URL Publish CSV Google Sheet untuk Konfigurasi Mesin & Nozzle
+    gsheetStdCsvUrl: '',
+    gsheetMachCsvUrl: '',
     okLabel: 'OK (Sesuai Standar)',
     ngLabel: 'TIDAK OK (Ada Temuan)',
     actionOptions: [
@@ -128,9 +135,9 @@
       'Butuh Follow-Up Tiket Abnormality / Part Baru'
     ],
     ticketParams: {
-      mandatoryPhotoPerPoint: true, // Wajib foto Before & After di SETIAP poin/nozzle!
-      mandatoryNoteOnNg: true,      // Wajib pilih tindakan & isi catatan jika pilih TIDAK OK
-      autoCreateAbnOnNg: false      // Opsional: otomatis buat tiket Abnormality jika ada poin TIDAK OK
+      mandatoryPhotoPerPoint: true,
+      mandatoryNoteOnNg: true,
+      autoCreateAbnOnNg: false
     },
     activityTypes: DEFAULT_ACTIVITY_TYPES,
     machines: [
@@ -157,12 +164,38 @@
     ]
   };
 
+  // Auto-perbaiki SVG lama yang sempat pecah akibat karakter '&' tanpa menimpa foto upload asli Admin
+  function repairBrokenDefaultSvg(photoUrl, fallbackTitle, fallbackSub) {
+    if (!photoUrl) return makeStdSvg(fallbackTitle, fallbackSub);
+    if (photoUrl.startsWith('data:image/svg+xml;base64,')) {
+      try {
+        const decoded = decodeURIComponent(escape(atob(photoUrl.split(',')[1])));
+        if (/&(?!amp;|lt;|gt;|quot;|#39;)/.test(decoded)) {
+          return makeStdSvg(fallbackTitle, fallbackSub);
+        }
+      } catch {
+        return makeStdSvg(fallbackTitle, fallbackSub);
+      }
+    }
+    return photoUrl;
+  }
+
   function normalizeAmConfig(raw) {
     const cfg = { ...DEFAULT_AM_CONFIG, ...(raw || {}) };
     cfg.ticketParams = { ...DEFAULT_AM_CONFIG.ticketParams, ...(raw?.ticketParams || {}) };
     if (!Array.isArray(cfg.actionOptions) || !cfg.actionOptions.length) cfg.actionOptions = DEFAULT_AM_CONFIG.actionOptions.slice();
     if (!Array.isArray(cfg.activityTypes) || !cfg.activityTypes.length) cfg.activityTypes = JSON.parse(JSON.stringify(DEFAULT_ACTIVITY_TYPES));
     if (!Array.isArray(cfg.machines) || !cfg.machines.length) cfg.machines = JSON.parse(JSON.stringify(DEFAULT_AM_CONFIG.machines));
+
+    cfg.activityTypes = cfg.activityTypes.map(a => ({
+      ...a,
+      stdPhoto: repairBrokenDefaultSvg(a.stdPhoto, a.label, 'Standar AM'),
+      points: (a.points || []).map(p => ({
+        ...p,
+        stdPhoto: repairBrokenDefaultSvg(p.stdPhoto, p.name, 'Kondisi Standar OK')
+      }))
+    }));
+
     cfg.machines = cfg.machines.map(m => {
       const en = Array.isArray(m.enabledNozzles) && m.enabledNozzles.length
         ? m.enabledNozzles.map(Number).filter(Boolean).sort((a, b) => a - b)
@@ -175,7 +208,8 @@
   state.amTickets = safeGet(AM_KEYS.TICKETS, []);
   state.amConfig = normalizeAmConfig(safeGet(AM_KEYS.CONFIG, {}));
 
-  const amUi = {
+  // PENTING: Ekspos amUi ke window agar semua tombol onclick di HTML bisa mengaksesnya!
+  const amUi = window.amUi = {
     filterGrup: 'ALL',
     search: '',
     parsedPreview: null,
@@ -184,9 +218,22 @@
     stdTab: 'activities' // activities | params | gsheet
   };
 
-  // Draft memori saat MO/OP mengisi banyak foto poin di dalam modal eksekusi
-  let amExecDraft = null;
+  window.amSelectActivity = function (actId) {
+    amUi.selectedActId = actId;
+    renderCurrentView();
+  };
 
+  window.amSelectStdTab = function (tabName) {
+    amUi.stdTab = tabName;
+    renderCurrentView();
+  };
+
+  window.amSetFilterGrup = function (g) {
+    amUi.filterGrup = g;
+    renderCurrentView();
+  };
+
+  let amExecDraft = null;
   const pendingAmIds = new Set();
   let amChannel = null;
 
@@ -220,7 +267,7 @@
   }
 
   // =========================================================================
-  // 2. SUPABASE REAL-TIME SYNC (TERMASUK UPLOAD SEMUA FOTO POIN KE STORAGE)
+  // 2. SUPABASE REAL-TIME SYNC
   // =========================================================================
   function makeAmId() {
     return typeof makeUniqueTicketId === 'function'
@@ -312,6 +359,7 @@
       pushToCloud('set_config', { key: 'amConfig', value: state.amConfig });
     }
   }
+  window.saveAmConfig = saveAmConfig;
 
   function setupAmRealtime() {
     if (typeof sbClient === 'undefined' || !sbClient || amChannel) return;
@@ -363,12 +411,10 @@
     }) || null;
   }
 
-  // Bangun daftar poin wajib dokumentasi untuk 1 tiket (8 nozzle = 8 item, 8 bagian = 8 item)
   function buildRequiredPointsForTicket(t) {
     const act = getActivityDef(t.amType);
     const mCfg = matchMachineConfig(t.machineName);
 
-    // Jika kegiatan berbasis NOZZLE -> buat item sesuai nomor nozzle yang AKTIF pada mesin tsb
     if (act && act.mode === 'NOZZLE') {
       const nozList = (mCfg && Array.isArray(mCfg.enabledNozzles) && mCfg.enabledNozzles.length)
         ? mCfg.enabledNozzles
@@ -378,11 +424,10 @@
         key: `NOZ_${n}`,
         name: `Nozzle #${n}`,
         stdCond: act.stdCondition || 'O-Ring & Nozzle bersih, rapat, tidak bocor/menetes.',
-        stdPhoto: act.stdPhoto || makeStdSvg(`Nozzle #${n}`, 'O-Ring Utuh & Tidak Bocor')
+        stdPhoto: repairBrokenDefaultSvg(act.stdPhoto, `Nozzle #${n}`, 'O-Ring Utuh & Tidak Bocor')
       }));
     }
 
-    // Jika kegiatan berbasis POINTS (List Bagian Mesin) -> ambil daftar poin khusus mesin atau default kegiatan
     if (act && Array.isArray(act.points) && act.points.length) {
       const filtered = act.points.filter(p => !p.machineFilter || t.machineName.toUpperCase().includes(p.machineFilter.toUpperCase()));
       const sourcePts = filtered.length ? filtered : act.points;
@@ -390,16 +435,15 @@
         key: `PT_${idx + 1}`,
         name: p.name,
         stdCond: p.stdCond || act.stdCondition || 'Sesuai standar operasional mesin.',
-        stdPhoto: p.stdPhoto || act.stdPhoto || makeStdSvg(p.name, 'Kondisi Standar OK')
+        stdPhoto: repairBrokenDefaultSvg(p.stdPhoto || act.stdPhoto, p.name, 'Kondisi Standar OK')
       }));
     }
 
-    // Fallback minimal 1 poin umum
     return [{
       key: 'PT_1',
       name: t.machineName,
       stdCond: act?.stdCondition || 'Kondisi bersih, kencang & berfungsi normal.',
-      stdPhoto: act?.stdPhoto || makeStdSvg(t.machineName, 'Kondisi Standar')
+      stdPhoto: repairBrokenDefaultSvg(act?.stdPhoto, t.machineName, 'Kondisi Standar')
     }];
   }
 
@@ -754,12 +798,12 @@
       assignedBy: '',
       executorName: '',
       executorRole: '',
-      assistExecutors: [], // Daftar MO Bantuan tambahan (bukan mengganti MO utama!)
+      assistExecutors: [],
       startedAt: '',
       finishedAt: '',
       verifiedAt: '',
       verifiedBy: '',
-      pointResults: [],    // Hasil per nozzle / per bagian mesin: { key, name, stdCond, stdPhoto, status:'OK'|'NG', actionTaken, note, fotoBefore, fotoAfter }
+      pointResults: [],
       sparepartUsed: '',
       generalNote: '',
       fotoBefore: '',
@@ -773,7 +817,7 @@
       name: p.name,
       stdCond: p.stdCond,
       stdPhoto: p.stdPhoto,
-      status: '', // 'OK' atau 'NG'
+      status: '',
       actionTaken: '',
       note: '',
       fotoBefore: '',
@@ -868,7 +912,7 @@
   };
 
   // =========================================================================
-  // 5. ASSIGN UTAMA & "+ TAMBAH MO BANTUAN" (BUKAN GANTI MO!)
+  // 5. ASSIGN UTAMA & "+ TAMBAH MO BANTUAN"
   // =========================================================================
   function canStaffManageAm(grup) {
     const u = state.currentUser;
@@ -936,7 +980,6 @@
     t.executorRole = role || 'MO';
     t.assignedBy = state.currentUser.idUser;
     if (t.status === 'UNASSIGNED') t.status = 'ASSIGNED';
-    // Pastikan nama eksekutor utama tidak dobel di daftar MO bantuan
     t.assistExecutors = (t.assistExecutors || []).filter(x => x !== name);
     await pushAmTicket(t);
     pushNotif(`[TUGAS AM] ${t.typeLabel} di ${t.machineName} ditugaskan kepada ${name}.`, { targetUser: name, targetGroup: t.grup });
@@ -945,14 +988,12 @@
     showToast(`Ditugaskan ke ${name}!`);
   };
 
-  // FITUR BARU: "+ TAMBAH MO BANTUAN" (Mempertahankan MO Utama, menambah rekan bantuan!)
   window.amOpenAddHelperModal = function (id) {
     const t = state.amTickets.find(x => x.id === id);
     if (!t) return;
     const allMos = (typeof getMoStatusList === 'function' ? getMoStatusList() : state.users.filter(u => getNormalizedRole(u) === 'MO'))
       .filter(m => m.idUser !== t.executorName && (m.dutyState !== 'CUTI'));
 
-    // Urutkan MO satu grup/on-duty di paling atas
     allMos.sort((a, b) => {
       const aSame = (a.grup || '') === t.grup ? 0 : 1;
       const bSame = (b.grup || '') === t.grup ? 0 : 1;
@@ -1001,7 +1042,7 @@
     if (!t) return;
     const selected = [...document.querySelectorAll('input[name="amHelperMo"]:checked')].map(el => el.value);
     t.assistExecutors = selected;
-    t.helpRequested = false; // Sinyal SOS selesai karena sudah ditambah MO bantuan
+    t.helpRequested = false;
     if (selected.length && t.helpNote && !t.helpNote.startsWith('[Dibantu')) {
       t.helpNote = `[Dibantu: ${selected.join(', ')}] ${t.helpNote}`;
     }
@@ -1058,6 +1099,10 @@
           fotoAfter: prev?.fotoAfter || ''
         };
       });
+    } else {
+      t.pointResults.forEach((pr, idx) => {
+        pr.stdPhoto = repairBrokenDefaultSvg(pr.stdPhoto || freshPts[idx]?.stdPhoto, pr.name, 'Kondisi Standar OK');
+      });
     }
   }
 
@@ -1090,7 +1135,6 @@
     const mustPhoto = state.amConfig.ticketParams.mandatoryPhotoPerPoint !== false;
     const actionsList = state.amConfig.actionOptions || [];
 
-    // Perbesar lebar modal khusus form eksekusi multi-poin agar nyaman di HP & PC
     const modalBox = document.getElementById('actionModalContent');
     modalBox.className = 'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto pb-safe';
 
@@ -1100,7 +1144,7 @@
           <div>Eksekusi AM — ${escapeHtml(t.machineName)}</div>
           <div class="text-[10px] text-emerald-100 font-normal">${escapeHtml(t.typeLabel)} • Progres Wajib: <strong id="amProgCounter">${doneCnt}/${pts.length}</strong> Item Lengkap</div>
         </div>
-        <button onclick="amSaveDraftAndClose()" class="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-[11px]">Simpan Draft ✕</button>
+        <button type="button" onclick="amSaveDraftAndClose()" class="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-[11px]">Simpan Draft ✕</button>
       </div>
 
       <form onsubmit="amSubmitExecutionV2(event)" class="p-4 space-y-4 text-xs">
@@ -1117,13 +1161,11 @@
           </span>
         </div>
 
-        <!-- DAFTAR POIN WAJIB (NOZZLE 1..N ATAU BAGIAN MESIN 1..N) -->
         <div class="space-y-3.5">
           ${pts.map((pt, idx) => {
             const isComplete = pt.status && (!mustPhoto || (pt.fotoBefore && pt.fotoAfter));
             return `
               <div id="amPtCard_${idx}" class="border-2 rounded-xl overflow-hidden ${isComplete ? 'border-[#107E3E]/60 bg-[#F7FDF9]' : pt.status === 'NG' ? 'border-[#BB0000]/60 bg-[#FFF8F8]' : 'border-[#DDE2E7] bg-white'}">
-                <!-- Header Poin -->
                 <div class="px-3.5 py-2.5 bg-[#F8FAFC] border-b flex flex-wrap items-center justify-between gap-2">
                   <div class="font-extrabold text-xs text-[#22262A]">
                     <span class="inline-block w-5 h-5 rounded-full bg-[#354A5F] text-white text-center leading-5 text-[10px] mr-1">${idx + 1}</span>
@@ -1135,7 +1177,6 @@
                 </div>
 
                 <div class="p-3.5 space-y-3">
-                  <!-- Acuan Kondisi Standar & Foto Standar -->
                   <div class="bg-[#F3F5F7] rounded-xl p-2.5 flex gap-3 items-center">
                     ${pt.stdPhoto ? `
                       <img src="${escapeAttr(pt.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(pt.stdPhoto)}', 'Standar: ${escapeAttr(pt.name)}')"
@@ -1147,7 +1188,6 @@
                     </div>
                   </div>
 
-                  <!-- Pilihan Action Status: OK vs TIDAK OK -->
                   <div>
                     <label class="block text-[11px] font-bold text-[#354A5F] mb-1">Hasil Pengecekan Poin #${idx + 1} *</label>
                     <div class="grid grid-cols-2 gap-2">
@@ -1162,7 +1202,6 @@
                     </div>
                   </div>
 
-                  <!-- Dropdown Action & Catatan Poin -->
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label class="block text-[10px] font-bold text-[#6A6D70] mb-1">Action / Tindakan yang Dilakukan</label>
@@ -1178,9 +1217,7 @@
                     </div>
                   </div>
 
-                  <!-- WAJIB FOTO BEFORE & FOTO AFTER PER POIN -->
                   <div class="grid grid-cols-2 gap-2.5 pt-1">
-                    <!-- Foto Before Poin -->
                     <div class="border rounded-xl p-2 bg-[#FEF3E8]/40 space-y-1.5">
                       <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-[#E9730C] uppercase">Foto Before #${idx + 1} ${mustPhoto ? '*' : ''}</span>
@@ -1193,7 +1230,6 @@
                       <img id="amPtPrevB_${idx}" src="${escapeAttr(pt.fotoBefore || '')}" class="${pt.fotoBefore ? '' : 'hidden'} w-full h-24 object-cover rounded-lg border" />
                     </div>
 
-                    <!-- Foto After Poin -->
                     <div class="border rounded-xl p-2 bg-[#EAF8F0]/50 space-y-1.5">
                       <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold text-[#107E3E] uppercase">Foto After #${idx + 1} ${mustPhoto ? '*' : ''}</span>
@@ -1212,20 +1248,19 @@
           }).join('')}
         </div>
 
-        <!-- PEMAKAIAN SPAREPART & CATATAN AKHIR -->
         <div class="bg-[#F8FAFC] border rounded-xl p-3.5 space-y-2.5">
           <div>
             <label class="block font-bold text-xs text-[#354A5F] mb-1">Total Part / Material yang Diganti ${act?.requirePartInput ? '*' : '(Opsional)'}</label>
             <input id="amExecPartInput" ${act?.requirePartInput ? 'required' : ''} type="text"
               value="${escapeAttr(amExecDraft.sparepartUsed)}"
-              oninput="if(amExecDraft) amExecDraft.sparepartUsed=this.value"
+              oninput="amUpdateExecMeta('sparepartUsed', this.value)"
               placeholder="Contoh: O-Ring Viton 8 pcs / Teflon 1 set / Nihil" class="sap-input px-3 py-2" />
           </div>
           <div>
             <label class="block font-bold text-xs text-[#354A5F] mb-1">Kesimpulan / Catatan Tambahan</label>
             <input id="amExecGenNote" type="text"
               value="${escapeAttr(amExecDraft.generalNote)}"
-              oninput="if(amExecDraft) amExecDraft.generalNote=this.value"
+              oninput="amUpdateExecMeta('generalNote', this.value)"
               placeholder="Catatan tambahan setelah seluruh poin selesai..." class="sap-input px-3 py-2" />
           </div>
         </div>
@@ -1237,6 +1272,10 @@
       </form>
     `;
   }
+
+  window.amUpdateExecMeta = function (field, val) {
+    if (amExecDraft) amExecDraft[field] = val;
+  };
 
   function refreshPointCardStatusDom(idx) {
     if (!amExecDraft) return;
@@ -1307,7 +1346,6 @@
     refreshPointCardStatusDom(idx);
   };
 
-  // Simpan sementara progres sebagian poin (misal baru 4 dari 8 nozzle difoto, lanjut sebentar lagi)
   window.amSaveDraftAndClose = async function () {
     if (amExecDraft) {
       const t = state.amTickets.find(x => x.id === amExecDraft.ticketId);
@@ -1319,6 +1357,7 @@
         showToast('Draft dokumentasi poin tersimpan.', 'info');
       }
     }
+    amExecDraft = null;
     document.getElementById('actionModalContent').className = 'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe';
     closeActionModal();
     renderAll();
@@ -1361,7 +1400,6 @@
     t.helpRequested = false;
     t.status = 'WAITING_VERIFY';
 
-    // Opsional jika Admin mengaktifkan Auto-Tiket Abnormality saat ada poin TIDAK OK
     const ngPts = pts.filter(p => p.status === 'NG');
     if (ngPts.length > 0 && state.amConfig.ticketParams.autoCreateAbnOnNg && typeof nextAbnId === 'function') {
       const u = state.currentUser;
@@ -1397,17 +1435,17 @@
     showToast('Seluruh dokumentasi Before/After tersimpan & dikirim ke Verifikasi Staff!');
   };
 
-  // Modal Lihat Detail Seluruh Foto Before/After Poin (Untuk Verifikasi Staff & History)
   window.amOpenDetailPointsModal = function (id) {
     const t = state.amTickets.find(x => x.id === id);
     if (!t) return;
+    ensureTicketPointsReady(t);
     const pts = t.pointResults || [];
     const modalBox = document.getElementById('actionModalContent');
     modalBox.className = 'bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto pb-safe';
     modalBox.innerHTML = `
       <div class="px-4 py-3 sap-shell text-white sticky top-0 z-10 flex justify-between items-center text-xs font-bold">
         <span>Detail Dokumentasi AM (${pts.length} Poin) — ${escapeHtml(t.machineName)}</span>
-        <button onclick="document.getElementById('actionModalContent').className='bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe'; closeActionModal();" class="px-2">✕</button>
+        <button type="button" onclick="document.getElementById('actionModalContent').className='bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto pb-safe'; closeActionModal();" class="px-2">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-1">
@@ -1556,7 +1594,6 @@
     renderCurrentView();
   };
 
-  // CRUD Master Kegiatan & Poin Standar (Kondisi Std + Foto Std)
   let _tempStdPhoto = '';
   window.amOpenActivityModal = function (actId = '') {
     const existing = state.amConfig.activityTypes.find(a => a.id === actId);
@@ -1577,22 +1614,35 @@
         <div>
           <label class="font-semibold block mb-1">Mode Daftar Dokumentasi Wajib *</label>
           <select id="amActMode" class="sap-input px-2.5 py-2 font-semibold">
-            <option value="POINTS" ${a.mode === 'POINTS' ? 'selected' : ''}>Berdasarkan Daftar Bagian / Poin Standar (Misal 8 Bagian = 8 Foto B/A)</option>
+            <option value="POINTS" ${a.mode === 'POINTS' ? 'selected' : ''}>Berdasarkan Daftar Bagian / Poin Standar (Bisa tambah/edit poin di bawah)</option>
             <option value="NOZZLE" ${a.mode === 'NOZZLE' ? 'selected' : ''}>Otomatis Mengikuti Nomor Nozzle Aktif Mesin (Misal 8 Nozzle = 8 Foto B/A)</option>
           </select>
         </div>
         <div><label class="font-semibold block mb-1">Kondisi Standar Umum *</label><textarea id="amActStdCond" required rows="2" class="sap-input p-2.5" placeholder="Jelaskan standar kondisi OK...">${escapeHtml(a.stdCondition || '')}</textarea></div>
         <div class="space-y-1.5">
-          <label class="font-semibold block">Foto Standar Acuan (Bisa Upload Foto Asli atau URL)</label>
+          <label class="font-semibold block">Foto Standar Acuan (Upload Foto Asli atau URL)</label>
           <input type="file" accept="image/*" onchange="amOnUploadStdImg(event)" class="text-[11px]" />
           <input id="amActStdUrl" type="url" value="${(a.stdPhoto || '').startsWith('data:') ? '' : escapeAttr(a.stdPhoto || '')}" placeholder="Atau tempel URL gambar https://..." class="sap-input px-2.5 py-1.5" />
           <img id="amStdImgPrev" src="${escapeAttr(_tempStdPhoto)}" class="${_tempStdPhoto ? '' : 'hidden'} h-24 w-full object-cover rounded border" />
         </div>
         <label class="flex items-center gap-2 font-semibold cursor-pointer"><input id="amActReqPart" type="checkbox" ${a.requirePartInput ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> Wajib isi pemakaian Sparepart saat selesai</label>
-        <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Simpan Jenis Kegiatan</button>
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 py-2.5 btn-brand rounded-lg font-bold">Simpan Jenis Kegiatan</button>
+          ${existing && state.amConfig.activityTypes.length > 1 ? `<button type="button" onclick="amDeleteActivityType('${escapeAttr(actId)}')" class="px-3 py-2.5 rounded-lg border border-[#BB0000] text-[#BB0000] font-bold">Hapus</button>` : ''}
+        </div>
       </form>
     `;
     document.getElementById('actionModal').classList.remove('hidden');
+  };
+
+  window.amDeleteActivityType = async function (actId) {
+    if (!confirm(`Hapus jenis kegiatan [${actId}]?`)) return;
+    state.amConfig.activityTypes = state.amConfig.activityTypes.filter(a => a.id !== actId);
+    amUi.selectedActId = state.amConfig.activityTypes[0]?.id || '';
+    await saveAmConfig();
+    closeActionModal();
+    renderCurrentView();
+    showToast('Jenis kegiatan dihapus.', 'info');
   };
 
   window.amOnUploadStdImg = async function (e) {
@@ -1606,14 +1656,15 @@
   window.amSaveActivityType = async function (e, origId) {
     e.preventDefault();
     const id = (origId || document.getElementById('amActId').value).trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const lbl = document.getElementById('amActLabel').value.trim();
     const urlVal = document.getElementById('amActStdUrl').value.trim();
-    const photo = urlVal || _tempStdPhoto || makeStdSvg(id, 'Standar AM');
+    const photo = urlVal || _tempStdPhoto || makeStdSvg(lbl || id, 'Standar AM');
     const idx = state.amConfig.activityTypes.findIndex(x => x.id === id);
     const prevPts = idx >= 0 ? (state.amConfig.activityTypes[idx].points || []) : [];
 
     const rec = {
       id,
-      label: document.getElementById('amActLabel').value.trim(),
+      label: lbl,
       mode: document.getElementById('amActMode').value,
       defaultTargetRole: document.getElementById('amActRole').value,
       requireBeforeAfter: true,
@@ -1629,10 +1680,9 @@
     await saveAmConfig();
     closeActionModal();
     renderCurrentView();
-    showToast('Jenis kegiatan AM disimpan!');
+    showToast(`Kegiatan "${lbl}" berhasil disimpan!`);
   };
 
-  // Modal Tambah / Edit Poin Bagian Mesin (Beserta Kondisi Standar & Foto Standar per Poin)
   window.amOpenPointStdModal = function (actId, ptIdx = -1) {
     const act = state.amConfig.activityTypes.find(a => a.id === actId);
     if (!act) return;
@@ -1719,7 +1769,6 @@
     showToast('Parameter Action & Aturan Tiket AM disimpan ke semua perangkat!');
   };
 
-  // SYNC DARI GOOGLE SHEET (PUBLISH CSV) UNTUK MASTER STANDAR POIN & KONFIGURASI NOZZLE MESIN
   function parseCsvLineAm(line) {
     const out = [];
     let cur = '', inQ = false;
@@ -1743,7 +1792,7 @@
       state.amConfig.activityTypes.forEach(a => {
         if (a.mode === 'NOZZLE' || !(a.points || []).length) {
           const url = (a.stdPhoto || '').startsWith('data:') ? '' : (a.stdPhoto || '');
-          rows.push(`"${a.id}","${a.label}","${a.mode}","${a.defaultTargetRole}","AUTO_NOZZLE","${a.stdCondition.replace(/"/g, '""')}","${url}",""`);
+          rows.push(`"${a.id}","${a.label}","${a.mode}","${a.defaultTargetRole}","AUTO_NOZZLE","${(a.stdCondition || '').replace(/"/g, '""')}","${url}",""`);
         } else {
           a.points.forEach(p => {
             const url = (p.stdPhoto || '').startsWith('data:') ? '' : (p.stdPhoto || '');
@@ -1840,7 +1889,7 @@
   };
 
   // =========================================================================
-  // 8. RENDER UI SELURUH MENU AM (TERMASUK MENU BARU MASTER STANDAR ADMIN)
+  // 8. RENDER UI SELURUH MENU AM
   // =========================================================================
   function amStatusBadge(st) {
     const map = {
@@ -1972,11 +2021,11 @@
             Shift Aktif: <strong class="text-brand">${escapeHtml(shift.label)} (Grup ${escapeHtml(shift.activeGroup)})</strong> •
             Minggu Ke-${wk + 1}: <strong class="text-[#5D36FF]">${wk % 2 === 1 ? 'Siklus Teflon 2-Mingguan + Rolling MO' : 'Siklus Rolling MO Mingguan'}</strong>
           </div>
-          ${isAdmOrStaff ? `<button onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket AM Manual</button>` : ''}
+          ${isAdmOrStaff ? `<button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket AM Manual</button>` : ''}
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
           ${cards.filter(c => c.show).map(c => `
-            <button onclick="navigateTo('${c.id}')" class="relative sap-card rounded-xl p-3.5 text-left flex flex-col gap-2.5 active:scale-95 transition hover:border-[#0A6ED1]">
+            <button type="button" onclick="navigateTo('${c.id}')" class="relative sap-card rounded-xl p-3.5 text-left flex flex-col gap-2.5 active:scale-95 transition hover:border-[#0A6ED1]">
               ${waBadgeHtml(c.badge)}
               <div class="w-10 h-10 rounded-lg ${c.tint} flex items-center justify-center">${svgIcon(c.icon, 'w-5 h-5')}</div>
               <div>
@@ -1997,9 +2046,9 @@
     return `
       <div class="sap-card rounded-xl overflow-hidden">
         <div class="flex border-b bg-[#F5F6F7] p-1 gap-1 overflow-x-auto">
-          <button onclick="amUi.stdTab='activities'; renderCurrentView();" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap ${amUi.stdTab === 'activities' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70]'}">1. Standar Kegiatan, Poin &amp; Foto Std</button>
-          <button onclick="amUi.stdTab='params'; renderCurrentView();" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap ${amUi.stdTab === 'params' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70]'}">2. Setting Action, Label OK/NG &amp; Aturan Tiket</button>
-          <button onclick="amUi.stdTab='gsheet'; renderCurrentView();" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap ${amUi.stdTab === 'gsheet' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70]'}">3. Sync Google Sheet AM</button>
+          <button type="button" onclick="amSelectStdTab('activities')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'activities' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">1. Standar Kegiatan, Poin &amp; Foto Std</button>
+          <button type="button" onclick="amSelectStdTab('params')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'params' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">2. Setting Action, Label OK/NG &amp; Aturan Tiket</button>
+          <button type="button" onclick="amSelectStdTab('gsheet')" class="py-2 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${amUi.stdTab === 'gsheet' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70] hover:bg-white/60'}">3. Sync Google Sheet AM</button>
         </div>
 
         ${amUi.stdTab === 'activities' ? `
@@ -2007,49 +2056,52 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-1.5">
                 ${state.amConfig.activityTypes.map(a => `
-                  <button onclick="amUi.selectedActId='${escapeAttr(a.id)}'; renderCurrentView();"
-                    class="px-3 py-1.5 rounded-full text-xs font-bold border ${curAct.id === a.id ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">
+                  <button type="button" onclick="amSelectActivity('${escapeAttr(a.id)}')"
+                    class="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition ${curAct.id === a.id ? 'bg-[#354A5F] text-white border-[#354A5F] shadow-sm' : 'bg-white text-[#354A5F] hover:border-[#0A6ED1]'}">
                     ${escapeHtml(a.label)} (${a.mode === 'NOZZLE' ? 'Auto-Nozzle' : (a.points?.length || 0) + ' Poin'})
                   </button>
                 `).join('')}
               </div>
-              <button onclick="amOpenActivityModal('')" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Jenis Kegiatan Baru</button>
+              <button type="button" onclick="amOpenActivityModal('')" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Jenis Kegiatan Baru</button>
             </div>
 
-            <!-- Info Kegiatan Terpilih -->
             <div class="bg-[#F8FAFC] border rounded-xl p-3.5 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
               <div class="flex gap-3 items-center min-w-0">
-                ${curAct.stdPhoto ? `<img src="${escapeAttr(curAct.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(curAct.stdPhoto)}','${escapeAttr(curAct.label)}')" class="w-20 h-14 object-cover rounded-lg border shrink-0 cursor-zoom-in" />` : ''}
+                ${curAct.stdPhoto ? `<img src="${escapeAttr(curAct.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(curAct.stdPhoto)}','${escapeAttr(curAct.label)}')" class="w-24 h-16 object-cover rounded-lg border shrink-0 cursor-zoom-in bg-white" />` : ''}
                 <div class="min-w-0 space-y-0.5 text-xs">
                   <div class="font-extrabold text-sm text-[#22262A]">${escapeHtml(curAct.label)} <span class="text-[11px] font-mono text-brand">[${escapeHtml(curAct.id)}]</span></div>
                   <div class="text-[11px] text-[#556B82]"><strong>Kondisi Standar:</strong> ${escapeHtml(curAct.stdCondition)}</div>
                   <div class="text-[11px] text-[#6A6D70]">Mode Dokumentasi: <strong>${curAct.mode === 'NOZZLE' ? 'Mengikuti Nomor Nozzle Aktif Tiap Mesin (Misal 8 Nozzle = Wajib 8 Pasang Foto Before/After)' : `Daftar Poin Bagian (${(curAct.points || []).length} Bagian = Wajib ${(curAct.points || []).length} Pasang Foto Before/After)`}</strong></div>
                 </div>
               </div>
-              <div class="flex gap-2 shrink-0">
-                <button onclick="amOpenActivityModal('${escapeAttr(curAct.id)}')" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-xs font-bold">Edit Kegiatan &amp; Foto Std</button>
-                ${curAct.mode === 'POINTS' ? `<button onclick="amOpenPointStdModal('${escapeAttr(curAct.id)}', -1)" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold">+ Tambah Poin Bagian</button>` : ''}
+              <div class="flex flex-wrap gap-2 shrink-0">
+                <button type="button" onclick="amOpenActivityModal('${escapeAttr(curAct.id)}')" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] text-brand bg-white text-xs font-bold">Edit Kegiatan &amp; Foto Std</button>
+                ${curAct.mode === 'POINTS' ? `<button type="button" onclick="amOpenPointStdModal('${escapeAttr(curAct.id)}', -1)" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold">+ Tambah Poin Bagian</button>` : ''}
               </div>
             </div>
 
             ${curAct.mode === 'NOZZLE' ? `
-              <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-4 text-xs text-[#22262A] space-y-1">
-                <div class="font-bold text-brand">ℹ Kegiatan Berbasis Nomor Nozzle Aktif Mesin</div>
-                <p>Jumlah kartu foto Before/After untuk kegiatan ini menyesuaikan jumlah <strong>Nozzle Aktif</strong> masing-masing mesin (misal mesin 8 Nozzle = otomatis 8 poin wajib foto Before &amp; After; mesin 12 Nozzle = 12 poin wajib foto Before &amp; After). Anda dapat mengubah nomor nozzle aktif per mesin di menu <strong>Input Schedule &amp; Nozzle</strong>.</p>
+              <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-4 text-xs text-[#22262A] space-y-2">
+                <div class="font-bold text-brand">ℹ Mode Auto-Nozzle Aktif untuk "${escapeHtml(curAct.label)}"</div>
+                <p>Pada mode ini, sistem otomatis membuat daftar poin wajib Foto Before &amp; After sesuai nomor <strong>Nozzle Aktif</strong> tiap mesin (contoh: mesin 8 Nozzle = otomatis 8 kartu foto Before/After; mesin 12 Nozzle = 12 kartu foto Before/After) menggunakan Kondisi Standar &amp; Foto Standar di atas.</p>
+                <div class="pt-1 flex flex-wrap gap-2">
+                  <button type="button" onclick="amOpenActivityModal('${escapeAttr(curAct.id)}')" class="px-3 py-1.5 rounded-lg btn-brand font-bold">Ubah Foto Standar / Ubah ke Mode Poin Bagian Manual</button>
+                  <button type="button" onclick="navigateTo('am_admin')" class="px-3 py-1.5 rounded-lg bg-white border border-[#0A6ED1] text-brand font-bold">Atur Nomor Nozzle per Mesin</button>
+                </div>
               </div>
             ` : `
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 ${(curAct.points || []).map((pt, idx) => `
                   <div class="border rounded-xl p-3 bg-white flex gap-3 items-start justify-between">
                     <div class="flex gap-3 items-start min-w-0">
-                      <img src="${escapeAttr(pt.stdPhoto || curAct.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(pt.stdPhoto || curAct.stdPhoto)}','${escapeAttr(pt.name)}')" class="w-20 h-16 object-cover rounded-lg border shrink-0 cursor-zoom-in" />
+                      <img src="${escapeAttr(pt.stdPhoto || curAct.stdPhoto)}" onclick="viewPhotoLightbox('${escapeAttr(pt.stdPhoto || curAct.stdPhoto)}','${escapeAttr(pt.name)}')" class="w-20 h-16 object-cover rounded-lg border shrink-0 cursor-zoom-in bg-slate-50" />
                       <div class="min-w-0 space-y-0.5 text-xs">
                         <div class="font-bold text-[#22262A]">${escapeHtml(pt.name)}</div>
                         <div class="text-[11px] text-[#556B82] leading-snug">${escapeHtml(pt.stdCond)}</div>
                         ${pt.machineFilter ? `<span class="inline-block px-2 py-0.5 rounded bg-[#FEF3E8] text-[#E9730C] font-bold text-[10px]">Khusus: ${escapeHtml(pt.machineFilter)}</span>` : `<span class="inline-block text-[10px] text-[#107E3E] font-semibold">Berlaku Semua Mesin</span>`}
                       </div>
                     </div>
-                    <button onclick="amOpenPointStdModal('${escapeAttr(curAct.id)}', ${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand text-[11px] font-bold shrink-0">Edit</button>
+                    <button type="button" onclick="amOpenPointStdModal('${escapeAttr(curAct.id)}', ${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand text-[11px] font-bold shrink-0">Edit</button>
                   </div>
                 `).join('')}
               </div>
@@ -2094,11 +2146,11 @@
                   <div class="font-bold text-[#107E3E] uppercase">A. Google Sheet Master Kegiatan, Poin Cek &amp; URL Foto Standar</div>
                   <div class="text-[11px] text-[#6A6D70]">Kolom: <code>KODE_KEGIATAN, NAMA_KEGIATAN, MODE, TARGET_ROLE, NAMA_POIN_BAGIAN, KONDISI_STANDAR, URL_FOTO_STANDAR, FILTER_MESIN</code></div>
                 </div>
-                <button onclick="amDownloadStdTemplateCsv('std')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
+                <button type="button" onclick="amDownloadStdTemplateCsv('std')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
               </div>
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="amGsStdUrl" type="url" value="${escapeAttr(state.amConfig.gsheetStdCsvUrl || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" class="sap-input px-3 py-2 flex-1" />
-                <button onclick="amSyncFromGSheet('std')" class="px-4 py-2 bg-[#107E3E] text-white rounded-lg font-bold shrink-0">↻ Sync Standar dari GSheet</button>
+                <button type="button" onclick="amSyncFromGSheet('std')" class="px-4 py-2 bg-[#107E3E] text-white rounded-lg font-bold shrink-0">↻ Sync Standar dari GSheet</button>
               </div>
             </div>
 
@@ -2108,11 +2160,11 @@
                   <div class="font-bold text-brand uppercase">B. Google Sheet Master Mesin, Nomor Nozzle Aktif &amp; Siklus AM</div>
                   <div class="text-[11px] text-[#6A6D70]">Kolom: <code>KODE_MESIN, ALIAS_PLANNING, NOZZLE_AKTIF_LIST (1;2;3...), ORING_SHIFTLY, ROLLING_MINGGUAN, TEFLON_2MINGGUAN, BASIC_CONDITION</code></div>
                 </div>
-                <button onclick="amDownloadStdTemplateCsv('mach')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
+                <button type="button" onclick="amDownloadStdTemplateCsv('mach')" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV</button>
               </div>
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="amGsMachUrl" type="url" value="${escapeAttr(state.amConfig.gsheetMachCsvUrl || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" class="sap-input px-3 py-2 flex-1" />
-                <button onclick="amSyncFromGSheet('mach')" class="px-4 py-2 btn-brand rounded-lg font-bold shrink-0">↻ Sync Mesin &amp; Nozzle GSheet</button>
+                <button type="button" onclick="amSyncFromGSheet('mach')" class="px-4 py-2 btn-brand rounded-lg font-bold shrink-0">↻ Sync Mesin &amp; Nozzle GSheet</button>
               </div>
             </div>
           </div>
@@ -2132,9 +2184,9 @@
               <p class="text-[11px] text-[#6A6D70]">Otomatis menerjemahkan Planning Liquid 2 menjadi tiket berstandar poin dokumentasi Before/After.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="navigateTo('am_standards')" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">⚙ Master Standar &amp; Foto Std</button>
-              <button onclick="amDownloadExcelTemplate()" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white text-[11px] font-bold">⬇ Template CSV</button>
-              <button onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-[11px] font-bold">+ Input Manual</button>
+              <button type="button" onclick="navigateTo('am_standards')" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">⚙ Master Standar &amp; Foto Std</button>
+              <button type="button" onclick="amDownloadExcelTemplate()" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white text-[11px] font-bold">⬇ Template CSV</button>
+              <button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-[11px] font-bold">+ Input Manual</button>
             </div>
           </div>
 
@@ -2149,10 +2201,10 @@
             <div class="bg-[#F8FAFC] border rounded-xl p-3 space-y-2 text-xs">
               <div>
                 <label class="font-bold text-[10px] text-[#6A6D70] uppercase block mb-1">Tanggal Jadwal Rutin</label>
-                <input id="amPlanDateInput" type="date" value="${amUi.planDate}" onchange="amUi.planDate=this.value" class="sap-input px-2.5 py-1.5 text-xs" />
+                <input id="amPlanDateInput" type="date" value="${amUi.planDate}" onchange="window.amUi.planDate=this.value" class="sap-input px-2.5 py-1.5 text-xs" />
               </div>
-              <button onclick="amQuickGenerateRoutine('ROLLING_MINGGUAN')" class="w-full py-2 rounded-lg bg-[#5D36FF] text-white font-bold text-[11px]">🔄 Generate Rolling MO Mingguan</button>
-              <button onclick="amQuickGenerateRoutine('BASIC_CONDITION')" class="w-full py-2 rounded-lg bg-[#107E3E] text-white font-bold text-[11px]">✓ Generate Basic Condition Semua Mesin</button>
+              <button type="button" onclick="amQuickGenerateRoutine('ROLLING_MINGGUAN')" class="w-full py-2 rounded-lg bg-[#5D36FF] text-white font-bold text-[11px]">🔄 Generate Rolling MO Mingguan</button>
+              <button type="button" onclick="amQuickGenerateRoutine('BASIC_CONDITION')" class="w-full py-2 rounded-lg bg-[#107E3E] text-white font-bold text-[11px]">✓ Generate Basic Condition Semua Mesin</button>
             </div>
           </div>
 
@@ -2164,8 +2216,8 @@
                   <div class="text-[11px] text-[#556B82]">Tanggal: <strong>${escapeHtml(pv.planDate)}</strong> ${pv.keteranganNotes.length ? `• Keterangan: <em>"${escapeHtml(pv.keteranganNotes.join('; '))}"</em>` : ''}</div>
                 </div>
                 <div class="flex gap-2">
-                  <button onclick="amUi.parsedPreview=null; renderCurrentView();" class="px-3 py-1.5 rounded-lg bg-white border text-xs font-bold">Batal</button>
-                  <button onclick="amPublishDraftTickets()" class="px-4 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold shadow">✓ Terbitkan Semua ke Wadah Staff</button>
+                  <button type="button" onclick="window.amUi.parsedPreview=null; renderCurrentView();" class="px-3 py-1.5 rounded-lg bg-white border text-xs font-bold">Batal</button>
+                  <button type="button" onclick="amPublishDraftTickets()" class="px-4 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold shadow">✓ Terbitkan Semua ke Wadah Staff</button>
                 </div>
               </div>
               <div class="max-h-72 overflow-y-auto bg-white rounded-lg border divide-y text-xs">
@@ -2176,7 +2228,7 @@
                       <div class="text-[11px] text-[#6A6D70]">${d.shiftCode} (Grup ${d.grup}) • Target: ${d.targetRole} ${d.suggestedMo ? `• Rolling MO: <strong>${escapeHtml(d.suggestedMo)}</strong>` : ''}</div>
                       <div class="text-[11px] text-[#22262A] truncate">${escapeHtml(d.detail)}</div>
                     </div>
-                    <button onclick="amRemoveDraftItem(${idx})" class="px-2 py-1 rounded text-[#BB0000] font-bold">✕</button>
+                    <button type="button" onclick="amRemoveDraftItem(${idx})" class="px-2 py-1 rounded text-[#BB0000] font-bold">✕</button>
                   </div>
                 `).join('')}
               </div>
@@ -2193,9 +2245,9 @@
             <div class="flex items-center gap-2">
               <div class="text-[11px] flex items-center gap-1 bg-[#F8FAFC] border rounded-lg px-2.5 py-1">
                 <span>Patokan Senin Minggu-1:</span>
-                <input type="date" value="${state.amConfig.anchorMonday}" onchange="state.amConfig.anchorMonday=this.value; saveAmConfig(); showToast('Patokan minggu disimpan!');" class="border rounded px-1.5 py-0.5 text-[11px] font-bold" />
+                <input type="date" value="${state.amConfig.anchorMonday}" onchange="state.amConfig.anchorMonday=this.value; window.saveAmConfig(); showToast('Patokan minggu disimpan!');" class="border rounded px-1.5 py-0.5 text-[11px] font-bold" />
               </div>
-              <button onclick="amOpenMachineConfigModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Mesin AM</button>
+              <button type="button" onclick="amOpenMachineConfigModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Mesin AM</button>
             </div>
           </div>
 
@@ -2220,7 +2272,7 @@
                     <td class="p-2.5 text-center">${m.oringWeeklyMo ? '✅' : '—'}</td>
                     <td class="p-2.5 text-center">${m.teflon2Weekly ? '✅' : '—'}</td>
                     <td class="p-2.5 text-right">
-                      <button onclick="amOpenMachineConfigModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Setting Nozzle</button>
+                      <button type="button" onclick="amOpenMachineConfigModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Setting Nozzle</button>
                     </td>
                   </tr>
                 `).join('')}
@@ -2248,13 +2300,12 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex gap-1.5 overflow-x-auto pb-1">
             ${['ALL', 'A', 'B', 'C', 'NS'].map(g => `
-              <button onclick="amUi.filterGrup='${g}'; renderCurrentView();" class="px-3 py-1.5 rounded-full text-xs font-bold border ${curFilter === g ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${g === 'ALL' ? 'Semua Grup' : 'Grup ' + g}</button>
+              <button type="button" onclick="amSetFilterGrup('${g}')" class="px-3 py-1.5 rounded-full text-xs font-bold border ${curFilter === g ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${g === 'ALL' ? 'Semua Grup' : 'Grup ' + g}</button>
             `).join('')}
           </div>
-          ${(getNormalizedRole(u) !== 'OPERATOR' && getNormalizedRole(u) !== 'MO') ? `<button onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket Manual</button>` : ''}
+          ${(getNormalizedRole(u) !== 'OPERATOR' && getNormalizedRole(u) !== 'MO') ? `<button type="button" onclick="amOpenManualModal()" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tiket Manual</button>` : ''}
         </div>
 
-        <!-- 1. PRIORITAS UTAMA: PERMINTAAN BANTUAN MO -> TOMBOL "+ TAMBAH MO BANTUAN" -->
         ${needHelp.length ? `
           <div class="space-y-2">
             <div class="text-xs font-bold uppercase text-[#BB0000]">🆘 Permintaan Bantuan Aktif — Tambah Personil MO (${needHelp.length})</div>
@@ -2262,8 +2313,8 @@
               ${needHelp.map(t => {
                 const ok = canStaffManageAm(t.grup) || getNormalizedRole(u) === 'MO';
                 return renderAmTicketCard(t, ok
-                  ? `<button onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#5D36FF] text-white text-xs font-bold shadow">+ Tambah MO Bantuan</button>
-                     ${canStaffManageAm(t.grup) ? `<button onclick="amOpenAssignModal('${t.id}')" class="px-2.5 py-2 rounded-lg border text-[11px] font-bold text-[#6A6D70]" title="Ganti Eksekutor Utama">Ubah Utama</button>` : ''}`
+                  ? `<button type="button" onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#5D36FF] text-white text-xs font-bold shadow">+ Tambah MO Bantuan</button>
+                     ${canStaffManageAm(t.grup) ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="px-2.5 py-2 rounded-lg border text-[11px] font-bold text-[#6A6D70]" title="Ganti Eksekutor Utama">Ubah Utama</button>` : ''}`
                   : `<span class="text-[11px] text-[#BB0000] font-semibold">Menunggu penambahan MO Bantuan</span>`
                 );
               }).join('')}
@@ -2271,7 +2322,6 @@
           </div>
         ` : ''}
 
-        <!-- 2. MENUNGGU VERIFIKASI SELESAI STAFF -->
         ${needVerify.length ? `
           <div class="space-y-2">
             <div class="text-xs font-bold uppercase text-[#107E3E]">✔ Menunggu Verifikasi Dokumentasi Staff (${needVerify.length})</div>
@@ -2279,10 +2329,10 @@
               ${needVerify.map(t => {
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, `
-                  <button onclick="amOpenDetailPointsModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#0A6ED1] text-brand bg-white text-xs font-bold">Cek Foto</button>
+                  <button type="button" onclick="amOpenDetailPointsModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#0A6ED1] text-brand bg-white text-xs font-bold">Cek Foto</button>
                   ${ok ? `
-                    <button onclick="amVerifyTicket('${t.id}', false)" class="px-3 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] text-xs font-bold">Revisi</button>
-                    <button onclick="amVerifyTicket('${t.id}', true)" class="flex-1 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">Close</button>
+                    <button type="button" onclick="amVerifyTicket('${t.id}', false)" class="px-3 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] text-xs font-bold">Revisi</button>
+                    <button type="button" onclick="amVerifyTicket('${t.id}', true)" class="flex-1 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">Close</button>
                   ` : ''}
                 `);
               }).join('')}
@@ -2290,7 +2340,6 @@
           </div>
         ` : ''}
 
-        <!-- 3. WAJIB ASSIGN AWAL KE OP / MO -->
         <div class="space-y-2">
           <div class="text-xs font-bold uppercase text-[#E9730C]">📋 Wajib Assign ke OP / MO (${needAssign.length})</div>
           ${needAssign.length === 0 ? `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#6A6D70]">Semua tiket AM sudah di-assign.</div>` : `
@@ -2298,7 +2347,7 @@
               ${needAssign.map(t => {
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, ok
-                  ? `<button onclick="amOpenAssignModal('${t.id}')" class="w-full py-2 rounded-lg btn-brand text-xs font-bold">Pilih &amp; Assign OP/MO Grup ${escapeHtml(t.grup)}</button>`
+                  ? `<button type="button" onclick="amOpenAssignModal('${t.id}')" class="w-full py-2 rounded-lg btn-brand text-xs font-bold">Pilih &amp; Assign OP/MO Grup ${escapeHtml(t.grup)}</button>`
                   : `<span class="text-[11px] text-[#6A6D70]">Menunggu Assign Staff Grup ${escapeHtml(t.grup)}</span>`
                 );
               }).join('')}
@@ -2306,7 +2355,6 @@
           `}
         </div>
 
-        <!-- 4. SEDANG BERJALAN (TOMBOL "+ TAMBAH MO" DI SAMPING OPSIONAL UBAH UTAMA) -->
         ${inProg.length ? `
           <div class="space-y-2">
             <div class="text-xs font-bold uppercase text-brand">🔧 Sedang Berjalan di OP / MO (${inProg.length})</div>
@@ -2314,8 +2362,8 @@
               ${inProg.map(t => {
                 const ok = canStaffManageAm(t.grup);
                 return renderAmTicketCard(t, ok
-                  ? `<button onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#F2EEFF] border border-[#5D36FF] text-[#5D36FF] text-xs font-bold">+ Tambah MO</button>
-                     <button onclick="amOpenAssignModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BFC6CE] text-[#556B82] bg-white text-[11px] font-bold">Ubah Utama</button>`
+                  ? `<button type="button" onclick="amOpenAddHelperModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#F2EEFF] border border-[#5D36FF] text-[#5D36FF] text-xs font-bold">+ Tambah MO</button>
+                     <button type="button" onclick="amOpenAssignModal('${t.id}')" class="px-3 py-2 rounded-lg border border-[#BFC6CE] text-[#556B82] bg-white text-[11px] font-bold">Ubah Utama</button>`
                   : `<span class="text-[11px] text-[#6A6D70]">Dikerjakan ${escapeHtml(t.executorName)}</span>`
                 );
               }).join('')}
@@ -2351,10 +2399,10 @@
             ? `<span class="text-[11px] text-[#6A6D70]">Ditugaskan ke ${escapeHtml(t.executorName)}</span>`
             : `
               ${t.status === 'ASSIGNED'
-                ? `<button onclick="amStartWork('${t.id}')" class="flex-1 py-2 rounded-lg btn-brand text-xs font-bold">▶ Kerjakan (${ptsLen} Poin)</button>`
-                : `<button onclick="amOpenExecuteModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">📷 Isi ${ptsLen} Poin Foto &amp; Selesai</button>`}
-              <button onclick="amOpenAddHelperModal('${t.id}')" class="px-2.5 py-2 rounded-lg border border-[#5D36FF] text-[#5D36FF] bg-[#F2EEFF] text-xs font-bold" title="Tambah Rekan MO">+ MO</button>
-              <button onclick="amRequestHelp('${t.id}')" class="px-2.5 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] bg-white text-xs font-bold">SOS</button>
+                ? `<button type="button" onclick="amStartWork('${t.id}')" class="flex-1 py-2 rounded-lg btn-brand text-xs font-bold">▶ Kerjakan (${ptsLen} Poin)</button>`
+                : `<button type="button" onclick="amOpenExecuteModal('${t.id}')" class="flex-1 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">📷 Isi ${ptsLen} Poin Foto &amp; Selesai</button>`}
+              <button type="button" onclick="amOpenAddHelperModal('${t.id}')" class="px-2.5 py-2 rounded-lg border border-[#5D36FF] text-[#5D36FF] bg-[#F2EEFF] text-xs font-bold" title="Tambah Rekan MO">+ MO</button>
+              <button type="button" onclick="amRequestHelp('${t.id}')" class="px-2.5 py-2 rounded-lg border border-[#BB0000] text-[#BB0000] bg-white text-xs font-bold">SOS</button>
             `;
           return renderAmTicketCard(t, btns);
         }).join('')}
@@ -2392,13 +2440,13 @@
     return `
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <input type="text" value="${escapeAttr(amUi.search)}" oninput="amUi.search=this.value; renderCurrentView();" placeholder="Cari mesin, MO, tanggal, grup..." class="sap-input px-3 py-2 text-xs max-w-xs" />
-          <button onclick="amExportCsv()" class="px-3.5 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold flex items-center gap-1.5">${svgIcon('dl', 'w-3.5 h-3.5')} Export CSV AM</button>
+          <input type="text" value="${escapeAttr(amUi.search)}" oninput="window.amUi.search=this.value; renderCurrentView();" placeholder="Cari mesin, MO, tanggal, grup..." class="sap-input px-3 py-2 text-xs max-w-xs" />
+          <button type="button" onclick="amExportCsv()" class="px-3.5 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold flex items-center gap-1.5">${svgIcon('dl', 'w-3.5 h-3.5')} Export CSV AM</button>
         </div>
         ${rows.length === 0 ? `<div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Belum ada riwayat tiket AM.</div>` : `
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             ${rows.map(t => renderAmTicketCard(t, `
-              <button onclick="amOpenDetailPointsModal('${t.id}')" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-xs font-bold">Lihat Semua Foto Poin</button>
+              <button type="button" onclick="amOpenDetailPointsModal('${t.id}')" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-xs font-bold">Lihat Semua Foto Poin</button>
               <span class="text-[11px] text-[#6A6D70] self-center ml-auto">${t.verifiedBy ? `✓ ${escapeHtml(t.verifiedBy)}` : t.id}</span>
             `)).join('')}
           </div>
@@ -2453,8 +2501,8 @@
       const [t, sub] = amTitles[state.currentView];
       const back = getBackTarget(state.currentView);
       document.getElementById('topBarLeft').innerHTML = `
-        <button onclick="navigateTo('${back}')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('back', 'w-4 h-4')}</button>
-        <button onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('home', 'w-4 h-4')}</button>
+        <button type="button" onclick="navigateTo('${back}')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('back', 'w-4 h-4')}</button>
+        <button type="button" onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('home', 'w-4 h-4')}</button>
         <div class="min-w-0 leading-tight pl-1"><div class="font-bold text-sm truncate">${escapeHtml(t)}</div><div class="text-[10px] text-slate-300 truncate">${escapeHtml(sub)}</div></div>
       `;
       if (typeof applyBrandLogoToDom === 'function') applyBrandLogoToDom();
