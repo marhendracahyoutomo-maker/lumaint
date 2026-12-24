@@ -3603,4 +3603,13 @@
     await assign.call(this, ev, id);
     window.aipAudit?.('ASSIGN', 'TICKET', id, `Penugasan ${t?.machineName}`, { before, after: { executorName: t?.executorName, status: t?.status } });
   };
+  // Perbarui tiket yang sama (ID tetap) setelah planning baru di-Approve
+  window.amRescheduleFromPlanning = async function (sch) {
+    const t = state.amTickets.find(x => x.scheduleId === sch.id);
+    if (!t || !isAdminNS()) return;
+    if (!['UNASSIGNED', 'ASSIGNED'].includes(t.status)) throw new Error('Tiket sudah dikerjakan, tidak diubah');
+    const reassign = t.grup !== sch.grup;
+    Object.assign(t, { shiftCode: sch.shift_code, grup: sch.grup }, reassign ? { status: 'UNASSIGNED', executorName: '', executorRole: '', assignedBy: '' } : {});
+    await pushAmTicket(t);
+  };
 })();
