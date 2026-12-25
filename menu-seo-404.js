@@ -1,10 +1,10 @@
 // =========================================================================
 // LUMAINT — PENGATURAN MENU ADMIN, DYNAMIC SEO METADATA, & HALAMAN 404
-// File: menu-seo-404.js (Fix Badge Angka Notifikasi & Posisi Deskripsi Kartu)
+// File: menu-seo-404.js (Vercel Production: https://lumaint-apps.vercel.app/)
 // =========================================================================
 (function () {
   const MENU_CMS_KEY = 'lumaint_app_menu_cms_v1';
-  const PROD_BASE_URL = 'https://marhendracahyoutomo-maker.github.io/lumaint/';
+  const PROD_BASE_URL = 'https://lumaint-apps.vercel.app/';
 
   const VALID_VIEWS = new Set([
     'login', 'home', 'abnormality', 'abn_input', 'abn_queue', 'abn_queue_group',
@@ -510,15 +510,11 @@
     _origNavigateMenu(cleanView, extra);
   };
 
-  // =========================================================================
-  // PATCHER DOM AMAN: TIDAK PERNAH MENYENTUH <SPAN> BADGE NOTIFIKASI MERAH!
-  // =========================================================================
   function applyCustomLabelsToRenderedDom() {
     const v = state.currentView;
     const mc = state.menuCms;
     const container = document.getElementById('appContainer');
 
-    // 1. Header TopBar (hanya div di dalam blok teks judul, bukan badge)
     if (state.currentUser && v !== 'ewo_tv') {
       const topLeft = document.getElementById('topBarLeft');
       if (topLeft) {
@@ -532,7 +528,6 @@
 
     if (!container) return;
 
-    // 2. Halaman Beranda (Home): targetkan khusus div di dalam .text-center bawah ikon/logo!
     if (state.currentUser && v === 'home') {
       const secHeading = container.querySelector('.uppercase.tracking-wider');
       if (secHeading && mc.pages.home?.sectionHeading) secHeading.textContent = mc.pages.home.sectionHeading;
@@ -546,18 +541,13 @@
           const modId = m[1];
           const cfg = mc.mainMenus[modId];
 
-          // Pastikan jika badge sebelumnya sempat tertimpa teks, kembalikan ke angka asli!
           const badgeSpan = btn.querySelector('span.absolute');
           if (badgeSpan) {
             const cnt = Number(badges[modId] || 0);
-            if (cnt > 0) {
-              badgeSpan.textContent = cnt > 99 ? '99+' : String(cnt);
-            } else {
-              badgeSpan.remove();
-            }
+            if (cnt > 0) badgeSpan.textContent = cnt > 99 ? '99+' : String(cnt);
+            else badgeSpan.remove();
           }
 
-          // Targetkan KHUSUS div judul & div deskripsi di dalam kotak bawah logo (.text-center)
           const textBox = btn.querySelector('div.text-center');
           if (textBox) {
             const lblEl = textBox.querySelector('div.text-xs.font-bold');
@@ -565,7 +555,6 @@
             if (lblEl) lblEl.textContent = cfg.label;
             if (dscEl) dscEl.textContent = cfg.desc;
           }
-          // Buka opacity penuh untuk modul aktif seperti AM
           if (modId === 'am') btn.classList.remove('opacity-80');
         }
       });
@@ -597,7 +586,6 @@
       }
     }
 
-    // 3. Halaman AM Menu & AI Planning: hanya ubah div teks di bawah ikon, jangan pernah sentuh span.absolute badge!
     if (state.currentUser && (v === 'am_menu' || v.startsWith('aip_'))) {
       container.querySelectorAll('button[onclick*="navigateTo"]').forEach(btn => {
         const oc = btn.getAttribute('onclick') || '';
@@ -609,13 +597,11 @@
           : mc.subMenus[targetId];
         if (!subCfg) return;
 
-        // Sidebar button di AI Planning (tidak punya badge merah)
         const spanOnly = btn.querySelector(':scope > span:not(.absolute)');
         if (spanOnly && v.startsWith('aip_') && v !== 'aip_menu') {
           spanOnly.textContent = subCfg.label;
           return;
         }
-        // Kartu submenu di AM / AI Planning Home (khusus elemen div, bukan span badge)
         const titleNode = btn.querySelector('div.font-bold.text-xs, div.text-xs.font-bold');
         const descNode = btn.querySelector('div.text-\\[11px\\]');
         if (titleNode && subCfg.label) titleNode.textContent = subCfg.label;
@@ -623,7 +609,6 @@
       });
     }
 
-    // 4. Tab Pengaturan Menu di dalam Admin Panel
     if (state.currentUser && v === 'admin_panel' && isAdminNS()) {
       const card = container.querySelector('.sap-card');
       const tabBar = card?.querySelector('.flex.border-b');
