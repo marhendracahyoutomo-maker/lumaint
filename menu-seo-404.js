@@ -1,10 +1,10 @@
 // =========================================================================
 // LUMAINT — PENGATURAN MENU ADMIN, DYNAMIC SEO METADATA, & HALAMAN 404
-// File: menu-seo-404.js (Vercel Production: https://lumaint-apps.vercel.app/)
+// File: menu-seo-404.js (GitHub Pages: https://marhendracahyoutomo-maker.github.io/lumaint/)
 // =========================================================================
 (function () {
   const MENU_CMS_KEY = 'lumaint_app_menu_cms_v1';
-  const PROD_BASE_URL = 'https://lumaint-apps.vercel.app/';
+  const PROD_BASE_URL = 'https://marhendracahyoutomo-maker.github.io/lumaint/';
 
   const VALID_VIEWS = new Set([
     'login', 'home', 'abnormality', 'abn_input', 'abn_queue', 'abn_queue_group',
