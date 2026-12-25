@@ -1,12 +1,11 @@
 // =========================================================================
 // LUMAINT — PENGATURAN MENU ADMIN, DYNAMIC SEO METADATA, & HALAMAN 404
-// File: menu-seo-404.js
-// Terisolasi penuh: TIDAK mengubah ID teknis, database tiket, maupun RBAC.
+// File: menu-seo-404.js (Fix Badge Angka Notifikasi & Posisi Deskripsi Kartu)
 // =========================================================================
 (function () {
   const MENU_CMS_KEY = 'lumaint_app_menu_cms_v1';
+  const PROD_BASE_URL = 'https://marhendracahyoutomo-maker.github.io/lumaint/';
 
-  // Daftar seluruh rute/view resmi yang terdaftar di LUMAINT
   const VALID_VIEWS = new Set([
     'login', 'home', 'abnormality', 'abn_input', 'abn_queue', 'abn_queue_group',
     'abn_womo', 'abn_woproj', 'abn_status', 'abn_history',
@@ -17,12 +16,11 @@
     'not_found_404'
   ]);
 
-  // Skema default seluruh Menu Utama, Submenu, dan Judul Halaman
   const DEFAULT_MENU_CMS = {
     seo: {
       siteTitle: 'LUMAINT — Sistem Manajemen Maintenance Terpadu',
       siteDescription: 'LUMAINT adalah aplikasi manajemen maintenance industri terpadu untuk pelaporan Abnormality, Emergency Work Order (EWO), Autonomous Maintenance (AM), AI Planning, dan monitoring Andon produksi real-time.',
-      ogImage: 'og-lumaint.png'
+      ogImage: PROD_BASE_URL + 'og-lumaint.png'
     },
     pages: {
       home: { title: 'LUMAINT', subtitle: 'Menu Utama Aplikasi Maintenance', sectionHeading: 'Menu Aplikasi Maintenance' },
@@ -45,7 +43,6 @@
       menu_settings_tile: { label: 'PENGATURAN MENU', desc: 'Ubah Nama Menu & Halaman', pageTitle: 'Pengaturan Menu', pageSubtitle: 'Khusus Admin' }
     },
     subMenus: {
-      // Submenu Abnormality
       abn_input: { group: 'Abnormality', label: 'Input Notifikasi', desc: 'Lapor temuan', pageTitle: 'Input Notifikasi', pageSubtitle: 'Abnormality' },
       abn_queue: { group: 'Abnormality', label: 'Daftar Temuan', desc: 'Antrean & JO Staff', pageTitle: 'Daftar Temuan', pageSubtitle: 'Abnormality' },
       abn_womo: { group: 'Abnormality', label: 'Work Order MO', desc: 'Tugas perbaikan MO', pageTitle: 'Work Order MO', pageSubtitle: 'Abnormality' },
@@ -53,7 +50,6 @@
       abn_status: { group: 'Abnormality', label: 'Status Tiket', desc: 'Pantau progres', pageTitle: 'Status Tiket', pageSubtitle: 'Abnormality' },
       abn_history: { group: 'Abnormality', label: 'Riwayat', desc: 'Arsip & export', pageTitle: 'Riwayat', pageSubtitle: 'Abnormality' },
 
-      // Submenu EWO
       ewo_input: { group: 'EWO', label: 'Notifikasi Kerusakan', desc: 'Panggil MO / Breakdown', pageTitle: 'Notifikasi Kerusakan', pageSubtitle: 'EWO' },
       ewo_queue: { group: 'EWO', label: 'Antrean & Operan Shift', desc: 'Ambil Job, Handover & Staff', pageTitle: 'Antrean & Operan Shift', pageSubtitle: 'EWO' },
       ewo_mywo: { group: 'EWO', label: 'Work Order Saya', desc: 'Kerjakan, Handover & Selesai', pageTitle: 'Work Order Saya', pageSubtitle: 'EWO' },
@@ -61,7 +57,6 @@
       ewo_confirm: { group: 'EWO', label: 'Konfirmasi Pekerjaan', desc: 'Verifikasi selesai Operator', pageTitle: 'Konfirmasi Pekerjaan', pageSubtitle: 'EWO' },
       ewo_status: { group: 'EWO', label: 'KPI, Evaluasi & Sparepart', desc: 'MTTR, Repeat Trouble & Part', pageTitle: 'KPI, Evaluasi & Sparepart', pageSubtitle: 'EWO' },
 
-      // Submenu Autonomous Maintenance (AM)
       am_scheduled: { group: 'AM', label: 'Wadah Jadwal Admin', desc: 'Daftar Tiket Terjadwal & Edit Isi', pageTitle: 'Wadah Jadwal Admin (Terjadwal & Edit Isi)', pageSubtitle: 'Autonomous Maintenance' },
       am_admin: { group: 'AM', label: 'Input Schedule & Generator', desc: 'Upload Planning & Parameter', pageTitle: 'Input Schedule & Parameter Generator', pageSubtitle: 'Autonomous Maintenance' },
       am_standards: { group: 'AM', label: 'Master Standar & GSheet AM', desc: 'Standar Kegiatan, Poin & Foto', pageTitle: 'Master Standar, Frekuensi & GSheet AM', pageSubtitle: 'Pengaturan Admin AM' },
@@ -70,7 +65,6 @@
       am_mo: { group: 'AM', label: 'Wadah AM MO (Hari Ini)', desc: 'Tugas Dokumentasi Nozzle & Mesin Hari Ini', pageTitle: 'Wadah AM Maintenance MO (Hari Ini)', pageSubtitle: 'Autonomous Maintenance' },
       am_history: { group: 'AM', label: 'History & Laporan AM', desc: 'Arsip Lengkap Foto Poin & Export CSV', pageTitle: 'History & Dokumentasi AM', pageSubtitle: 'Autonomous Maintenance' },
 
-      // Submenu AI Planning
       aip_input: { group: 'AI Planning', label: 'Input Jadwal', desc: 'Manual, Foto/PDF AI, Excel, GSheet', pageTitle: 'Input Jadwal AM', pageSubtitle: 'AI Planning' },
       aip_activities: { group: 'AI Planning', label: 'Master Kegiatan AM', desc: 'Frekuensi, prioritas & template', pageTitle: 'Master Kegiatan AM', pageSubtitle: 'AI Planning' },
       aip_params: { group: 'AI Planning', label: 'Parameter & Checklist', desc: 'Nozzle, Checklist & Basic Cond', pageTitle: 'Parameter & Checklist', pageSubtitle: 'AI Planning' },
@@ -88,29 +82,15 @@
     const base = cloneObj(DEFAULT_MENU_CMS);
     if (!saved || typeof saved !== 'object') return base;
     if (saved.seo) base.seo = { ...base.seo, ...saved.seo };
-    if (saved.pages) {
-      Object.keys(base.pages).forEach(k => {
-        if (saved.pages[k]) base.pages[k] = { ...base.pages[k], ...saved.pages[k] };
-      });
-    }
-    if (saved.mainMenus) {
-      Object.keys(base.mainMenus).forEach(k => {
-        if (saved.mainMenus[k]) base.mainMenus[k] = { ...base.mainMenus[k], ...saved.mainMenus[k] };
-      });
-    }
-    if (saved.subMenus) {
-      Object.keys(base.subMenus).forEach(k => {
-        if (saved.subMenus[k]) base.subMenus[k] = { ...base.subMenus[k], ...saved.subMenus[k] };
-      });
-    }
+    if (saved.pages) Object.keys(base.pages).forEach(k => { if (saved.pages[k]) base.pages[k] = { ...base.pages[k], ...saved.pages[k] }; });
+    if (saved.mainMenus) Object.keys(base.mainMenus).forEach(k => { if (saved.mainMenus[k]) base.mainMenus[k] = { ...base.mainMenus[k], ...saved.mainMenus[k] }; });
+    if (saved.subMenus) Object.keys(base.subMenus).forEach(k => { if (saved.subMenus[k]) base.subMenus[k] = { ...base.subMenus[k], ...saved.subMenus[k] }; });
     return base;
   }
 
-  // Sanitasi & validasi teks label agar tidak kosong, tidak terlalu panjang, dan aman dari konflik navigasi
   function sanitizeText(val, fallback, maxLen = 60) {
     const clean = String(val ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!clean) return fallback;
-    return clean.slice(0, maxLen);
+    return clean ? clean.slice(0, maxLen) : fallback;
   }
 
   state.menuCms = mergeMenuCms(safeGet(MENU_CMS_KEY, null));
@@ -118,37 +98,25 @@
   let requestedInvalidPath = '';
   let menuFilterGroup = 'ALL';
 
-  // Terapkan label kustom ke struktur array bawaan tanpa mengubah ID teknis
   function syncLabelsToStructures() {
     const mc = state.menuCms;
     if (typeof MAIN_MODULES !== 'undefined' && Array.isArray(MAIN_MODULES)) {
       MAIN_MODULES.forEach(m => {
         const cfg = mc.mainMenus[m.id];
-        if (cfg) {
-          m.label = sanitizeText(cfg.label, m.label, 40);
-          m.desc = sanitizeText(cfg.desc, m.desc, 80);
-        }
+        if (cfg) { m.label = sanitizeText(cfg.label, m.label, 40); m.desc = sanitizeText(cfg.desc, m.desc, 80); }
       });
     }
     if (typeof ABN_SUBMENUS !== 'undefined' && Array.isArray(ABN_SUBMENUS)) {
       ABN_SUBMENUS.forEach(s => {
         const cfg = mc.subMenus[s.id];
-        if (cfg) {
-          s.label = sanitizeText(cfg.label, s.label, 45);
-          s.desc = sanitizeText(cfg.desc, s.desc, 80);
-        }
+        if (cfg) { s.label = sanitizeText(cfg.label, s.label, 45); s.desc = sanitizeText(cfg.desc, s.desc, 80); }
       });
     }
     if (state.themeCms) {
       if (!state.themeCms.menuLabels) state.themeCms.menuLabels = {};
       ['ewo_input', 'ewo_queue', 'ewo_mywo', 'ewo_resource', 'ewo_confirm', 'ewo_status'].forEach(id => {
         const cfg = mc.subMenus[id];
-        if (cfg) {
-          state.themeCms.menuLabels[id] = {
-            label: sanitizeText(cfg.label, id, 45),
-            desc: sanitizeText(cfg.desc, '', 80)
-          };
-        }
+        if (cfg) state.themeCms.menuLabels[id] = { label: sanitizeText(cfg.label, id, 45), desc: sanitizeText(cfg.desc, '', 80) };
       });
     }
   }
@@ -157,19 +125,11 @@
     syncLabelsToStructures();
     safeSet(MENU_CMS_KEY, state.menuCms);
     safeSet(KEYS.THEME, state.themeCms);
-    if (typeof pushToCloud === 'function') {
-      pushToCloud('set_config', { key: 'menuCms', value: state.menuCms });
-    }
+    if (typeof pushToCloud === 'function') pushToCloud('set_config', { key: 'menuCms', value: state.menuCms });
     if (typeof sbClient !== 'undefined' && sbClient) {
       try {
-        await sbClient.from('app_config').upsert({
-          key: 'menu_cms',
-          updated_at: new Date().toISOString(),
-          data: state.menuCms
-        });
-      } catch (err) {
-        console.warn('Supabase menu_cms sync:', err);
-      }
+        await sbClient.from('app_config').upsert({ key: 'menu_cms', updated_at: new Date().toISOString(), data: state.menuCms });
+      } catch (err) { console.warn('Supabase menu_cms sync:', err); }
     }
   }
 
@@ -199,9 +159,6 @@
     };
   }
 
-  // =========================================================================
-  // SEO & OPEN GRAPH METADATA UPDATER (REAL DOM <HEAD> TAGS)
-  // =========================================================================
   function ensureMetaTag(attrName, attrValue) {
     let el = document.head.querySelector(`meta[${attrName}="${attrValue}"]`);
     if (!el) {
@@ -220,45 +177,18 @@
         return new URL(raw, location.origin + location.pathname.replace(/[^/]*$/, '')).href;
       }
     } catch {}
-    return 'https://lumaint.app/' + raw.replace(/^\.?\//, '');
+    return PROD_BASE_URL + raw.replace(/^\.?\//, '');
   }
 
   function getCurrentPageHeading(view) {
     const mc = state.menuCms;
-    if (view === 'not_found_404') {
-      return {
-        title: '404 — Halaman Tidak Ditemukan',
-        subtitle: 'Alamat atau halaman yang Anda tuju tidak tersedia di aplikasi LUMAINT.'
-      };
-    }
-    if (view === 'login') {
-      return {
-        title: mc.pages.home?.title || state.themeCms.appTitle || 'LUMAINT',
-        subtitle: state.themeCms.appSubtitle || 'Sistem Manajemen Maintenance Terpadu'
-      };
-    }
-    if (mc.pages[view]) {
-      return { title: mc.pages[view].title, subtitle: mc.pages[view].subtitle };
-    }
-    if (mc.subMenus[view]) {
-      return {
-        title: mc.subMenus[view].pageTitle || mc.subMenus[view].label,
-        subtitle: mc.subMenus[view].pageSubtitle || mc.subMenus[view].group
-      };
-    }
-    if (view === 'abn_queue_group') {
-      return {
-        title: `${mc.subMenus.abn_queue?.pageTitle || 'Daftar Temuan'} — Grup ${state.selectedGroupQueue}`,
-        subtitle: mc.mainMenus.abnormality?.pageTitle || 'Abnormality'
-      };
-    }
-    if (view === 'coming_soon') {
-      return { title: state.comingSoonTitle || 'Modul Maintenance', subtitle: 'Modul Tahap Berikutnya' };
-    }
-    return {
-      title: mc.seo.siteTitle || 'LUMAINT',
-      subtitle: mc.seo.siteDescription
-    };
+    if (view === 'not_found_404') return { title: '404 — Halaman Tidak Ditemukan', subtitle: 'Alamat atau halaman yang Anda tuju tidak tersedia di aplikasi LUMAINT.' };
+    if (view === 'login') return { title: mc.pages.home?.title || state.themeCms.appTitle || 'LUMAINT', subtitle: state.themeCms.appSubtitle || 'Sistem Manajemen Maintenance Terpadu' };
+    if (mc.pages[view]) return { title: mc.pages[view].title, subtitle: mc.pages[view].subtitle };
+    if (mc.subMenus[view]) return { title: mc.subMenus[view].pageTitle || mc.subMenus[view].label, subtitle: mc.subMenus[view].pageSubtitle || mc.subMenus[view].group };
+    if (view === 'abn_queue_group') return { title: `${mc.subMenus.abn_queue?.pageTitle || 'Daftar Temuan'} — Grup ${state.selectedGroupQueue}`, subtitle: mc.mainMenus.abnormality?.pageTitle || 'Abnormality' };
+    if (view === 'coming_soon') return { title: state.comingSoonTitle || 'Modul Maintenance', subtitle: 'Modul Tahap Berikutnya' };
+    return { title: mc.seo.siteTitle || 'LUMAINT', subtitle: mc.seo.siteDescription };
   }
 
   function updateDocumentSeoMeta() {
@@ -277,9 +207,7 @@
       : `${heading.title} (${heading.subtitle}) — ${baseDesc}`.slice(0, 240);
 
     const ogImgUrl = resolveAbsoluteUrl(mc.seo.ogImage || 'og-lumaint.png');
-    const curUrl = (location.protocol === 'http:' || location.protocol === 'https:')
-      ? location.href
-      : 'https://lumaint.app/';
+    const curUrl = (location.protocol === 'http:' || location.protocol === 'https:') ? location.href : PROD_BASE_URL;
 
     document.title = fullTitle;
     ensureMetaTag('name', 'description').setAttribute('content', fullDesc);
@@ -297,9 +225,6 @@
     if (canon) canon.setAttribute('href', curUrl);
   }
 
-  // =========================================================================
-  // HALAMAN 404 KHUSUS & TOMBOL KEMBALI DENGAN FALLBACK AMAN
-  // =========================================================================
   window.lumaintGoBackFrom404 = function () {
     const targetHome = state.currentUser ? 'home' : 'login';
     if (internalNavCount > 0 && window.history.length > 1) {
@@ -315,11 +240,8 @@
         }
       } catch {}
     }
-    // Fallback ke halaman utama aplikasi jika tidak ada riwayat sebelumnya
     requestedInvalidPath = '';
-    if (location.hash) {
-      history.replaceState({ view: targetHome }, '', location.pathname + location.search);
-    }
+    try { history.replaceState({ view: targetHome }, '', location.pathname + location.search + (targetHome === 'home' ? '#home' : '')); } catch {}
     state.currentView = targetHome;
     renderAll();
   };
@@ -363,24 +285,13 @@
     `;
   }
 
-  // =========================================================================
-  // HALAMAN & PANEL ADMIN: PENGATURAN MENU (KHUSUS ADMIN)
-  // =========================================================================
-  window.setMenuCmsFilter = function (grp) {
-    menuFilterGroup = grp;
-    renderCurrentView();
-  };
+  window.setMenuCmsFilter = function (grp) { menuFilterGroup = grp; renderCurrentView(); };
 
   window.saveMenuCmsForm = async function (e) {
     if (e) e.preventDefault();
-    if (!isAdminNS()) {
-      showToast('Akses ditolak! Pengaturan Menu hanya dapat diubah oleh Admin.', 'error');
-      return;
-    }
+    if (!isAdminNS()) return showToast('Akses ditolak! Pengaturan Menu hanya untuk Admin.', 'error');
 
     const mc = cloneObj(state.menuCms);
-
-    // 1. Simpan SEO & Identitas Halaman Utama
     const elSiteTitle = document.getElementById('mc_seo_title');
     const elSiteDesc = document.getElementById('mc_seo_desc');
     const elOgImg = document.getElementById('mc_seo_ogimg');
@@ -388,7 +299,6 @@
     if (elSiteDesc) mc.seo.siteDescription = sanitizeText(elSiteDesc.value, DEFAULT_MENU_CMS.seo.siteDescription, 240);
     if (elOgImg) mc.seo.ogImage = sanitizeText(elOgImg.value, DEFAULT_MENU_CMS.seo.ogImage, 200);
 
-    // 2. Simpan Judul Halaman Utama
     Object.keys(mc.pages).forEach(pk => {
       const tEl = document.getElementById(`mc_pg_t_${pk}`);
       const sEl = document.getElementById(`mc_pg_s_${pk}`);
@@ -398,7 +308,6 @@
     const secEl = document.getElementById('mc_pg_home_sec');
     if (secEl) mc.pages.home.sectionHeading = sanitizeText(secEl.value, DEFAULT_MENU_CMS.pages.home.sectionHeading, 60);
 
-    // 3. Validasi & Simpan Menu Utama (cegah nama duplikat yang membingungkan navigasi)
     const usedMainNames = new Set();
     for (const mk of Object.keys(mc.mainMenus)) {
       const lEl = document.getElementById(`mc_mm_l_${mk}`);
@@ -408,7 +317,7 @@
         const cleanLbl = sanitizeText(lEl.value, DEFAULT_MENU_CMS.mainMenus[mk].label, 40);
         const normKey = cleanLbl.toUpperCase();
         if (usedMainNames.has(normKey)) {
-          showToast(`Konflik nama menu utama: "${cleanLbl}" digunakan lebih dari satu kali!`, 'error');
+          showToast(`Konflik nama menu utama: "${cleanLbl}" duplikat!`, 'error');
           lEl.focus();
           return;
         }
@@ -419,13 +328,11 @@
       if (ptEl) mc.mainMenus[mk].pageTitle = sanitizeText(ptEl.value, DEFAULT_MENU_CMS.mainMenus[mk].pageTitle, 60);
     }
 
-    // sinkronkan judul halaman modul utama dengan pageTitle menu utama terkait
     if (mc.mainMenus.abnormality) mc.pages.abnormality.title = mc.mainMenus.abnormality.pageTitle;
     if (mc.mainMenus.ewo) mc.pages.ewo_menu.title = mc.mainMenus.ewo.pageTitle;
     if (mc.mainMenus.am) mc.pages.am_menu.title = mc.mainMenus.am.pageTitle;
     if (mc.mainMenus.menu_settings_tile) mc.pages.menu_settings.title = mc.mainMenus.menu_settings_tile.pageTitle;
 
-    // 4. Validasi & Simpan Submenu (cegah duplikat dalam 1 grup modul yang sama)
     const groupUsed = {};
     for (const sk of Object.keys(mc.subMenus)) {
       const item = mc.subMenus[sk];
@@ -455,8 +362,7 @@
   };
 
   window.resetMenuCmsDefault = async function () {
-    if (!isAdminNS()) return;
-    if (!confirm('Kembalikan seluruh nama menu, submenu, dan judul halaman ke bawaan awal?')) return;
+    if (!isAdminNS() || !confirm('Kembalikan seluruh nama menu, submenu, dan judul halaman ke bawaan awal?')) return;
     state.menuCms = cloneObj(DEFAULT_MENU_CMS);
     await persistMenuCms();
     renderAll();
@@ -469,7 +375,7 @@
         <div class="sap-card rounded-xl p-8 text-center space-y-2 max-w-md mx-auto">
           <div class="w-11 h-11 mx-auto rounded-xl bg-[#FDECEC] text-[#BB0000] flex items-center justify-center">${svgIcon('lock', 'w-5 h-5')}</div>
           <div class="font-bold text-sm text-[#BB0000]">Akses Dibatasi (Khusus Admin)</div>
-          <p class="text-xs text-[#6A6D70]">Anda hanya memiliki akses melihat menu. Pengaturan perubahan nama menu dan halaman hanya dapat diakses oleh Admin.</p>
+          <p class="text-xs text-[#6A6D70]">Pengaturan perubahan nama menu dan halaman hanya dapat diakses oleh Admin.</p>
           <button type="button" onclick="navigateTo('home')" class="mt-2 px-4 py-2 rounded-lg btn-brand text-xs font-bold">Kembali ke Halaman Utama</button>
         </div>
       `;
@@ -492,45 +398,23 @@
           </div>
         </div>
 
-        <!-- 1. PENGATURAN JUDUL HALAMAN & SEO WEBSITE -->
         <div class="sap-card rounded-xl p-4 space-y-3">
           <div class="font-bold text-xs uppercase text-[#354A5F] border-b pb-2">1. Judul Halaman Utama &amp; Metadata SEO Website</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="font-semibold block mb-1">Judul Tab Browser &amp; OG Title Utama *</label>
-              <input id="mc_seo_title" required maxlength="90" value="${escapeAttr(mc.seo.siteTitle)}" class="sap-input px-3 py-2" />
-            </div>
-            <div>
-              <label class="font-semibold block mb-1">URL / Path Gambar OG Thumbnail *</label>
-              <input id="mc_seo_ogimg" required maxlength="200" value="${escapeAttr(mc.seo.ogImage)}" class="sap-input px-3 py-2 font-mono text-[11px]" />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="font-semibold block mb-1">Meta Description &amp; OG Description *</label>
-              <textarea id="mc_seo_desc" required rows="2" maxlength="240" class="sap-input p-2.5">${escapeHtml(mc.seo.siteDescription)}</textarea>
-            </div>
-            <div>
-              <label class="font-semibold block mb-1">Judul Brand di Header Utama *</label>
-              <input id="mc_pg_t_home" required maxlength="60" value="${escapeAttr(mc.pages.home.title)}" class="sap-input px-3 py-2 font-bold" />
-            </div>
-            <div>
-              <label class="font-semibold block mb-1">Judul Seksi Daftar Menu Beranda *</label>
-              <input id="mc_pg_home_sec" required maxlength="60" value="${escapeAttr(mc.pages.home.sectionHeading)}" class="sap-input px-3 py-2" />
-            </div>
+            <div><label class="font-semibold block mb-1">Judul Tab Browser &amp; OG Title Utama *</label><input id="mc_seo_title" required maxlength="90" value="${escapeAttr(mc.seo.siteTitle)}" class="sap-input px-3 py-2" /></div>
+            <div><label class="font-semibold block mb-1">URL / Path Gambar OG Thumbnail *</label><input id="mc_seo_ogimg" required maxlength="200" value="${escapeAttr(mc.seo.ogImage)}" class="sap-input px-3 py-2 font-mono text-[11px]" /></div>
+            <div class="sm:col-span-2"><label class="font-semibold block mb-1">Meta Description &amp; OG Description *</label><textarea id="mc_seo_desc" required rows="2" maxlength="240" class="sap-input p-2.5">${escapeHtml(mc.seo.siteDescription)}</textarea></div>
+            <div><label class="font-semibold block mb-1">Judul Brand di Header Utama *</label><input id="mc_pg_t_home" required maxlength="60" value="${escapeAttr(mc.pages.home.title)}" class="sap-input px-3 py-2 font-bold" /></div>
+            <div><label class="font-semibold block mb-1">Judul Seksi Daftar Menu Beranda *</label><input id="mc_pg_home_sec" required maxlength="60" value="${escapeAttr(mc.pages.home.sectionHeading)}" class="sap-input px-3 py-2" /></div>
           </div>
         </div>
 
-        <!-- 2. PENGATURAN MENU UTAMA -->
         <div class="sap-card rounded-xl p-4 space-y-3">
           <div class="font-bold text-xs uppercase text-[#354A5F] border-b pb-2">2. Nama Menu Utama &amp; Judul Halaman Modul</div>
           <div class="overflow-x-auto border rounded-xl">
             <table class="w-full text-left border-collapse">
               <thead class="bg-[#F5F6F7] border-b text-[11px] uppercase text-[#556B82]">
-                <tr>
-                  <th class="p-2.5">ID Sistem (Tetap)</th>
-                  <th class="p-2.5">Label Menu Utama *</th>
-                  <th class="p-2.5">Subteks / Deskripsi Kartu</th>
-                  <th class="p-2.5">Judul Header Halaman *</th>
-                </tr>
+                <tr><th class="p-2.5">ID Sistem (Tetap)</th><th class="p-2.5">Label Menu Utama *</th><th class="p-2.5">Subteks / Deskripsi Kartu</th><th class="p-2.5">Judul Header Halaman *</th></tr>
               </thead>
               <tbody class="divide-y">
                 ${Object.entries(mc.mainMenus).map(([id, item]) => `
@@ -546,36 +430,22 @@
           </div>
         </div>
 
-        <!-- 3. PENGATURAN SUBMENU & JUDUL MASING-MASING SUBMENU -->
         <div class="sap-card rounded-xl p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
             <div class="font-bold text-xs uppercase text-[#354A5F]">3. Nama Submenu &amp; Judul Halaman Submenu (${subEntries.length})</div>
             <div class="flex flex-wrap gap-1">
-              ${subGroups.map(g => `
-                <button type="button" onclick="setMenuCmsFilter('${g}')"
-                  class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${menuFilterGroup === g ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">
-                  ${g === 'ALL' ? 'Semua Modul' : g}
-                </button>
-              `).join('')}
+              ${subGroups.map(g => `<button type="button" onclick="setMenuCmsFilter('${g}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${menuFilterGroup === g ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${g === 'ALL' ? 'Semua Modul' : g}</button>`).join('')}
             </div>
           </div>
           <div class="overflow-x-auto border rounded-xl">
             <table class="w-full text-left border-collapse">
               <thead class="bg-[#F5F6F7] border-b text-[11px] uppercase text-[#556B82]">
-                <tr>
-                  <th class="p-2.5">Modul / ID</th>
-                  <th class="p-2.5">Label Submenu *</th>
-                  <th class="p-2.5">Deskripsi Submenu</th>
-                  <th class="p-2.5">Judul Header Saat Dibuka *</th>
-                </tr>
+                <tr><th class="p-2.5">Modul / ID</th><th class="p-2.5">Label Submenu *</th><th class="p-2.5">Deskripsi Submenu</th><th class="p-2.5">Judul Header Saat Dibuka *</th></tr>
               </thead>
               <tbody class="divide-y">
                 ${subEntries.map(([id, item]) => `
                   <tr class="hover:bg-[#F8FAFC]">
-                    <td class="p-2.5 whitespace-nowrap">
-                      <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold text-[10px]">${escapeHtml(item.group)}</span>
-                      <div class="font-mono text-[10px] text-[#6A6D70] mt-0.5">${escapeHtml(id)}</div>
-                    </td>
+                    <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold text-[10px]">${escapeHtml(item.group)}</span><div class="font-mono text-[10px] text-[#6A6D70] mt-0.5">${escapeHtml(id)}</div></td>
                     <td class="p-2"><input id="mc_sm_l_${id}" required maxlength="45" value="${escapeAttr(item.label)}" class="sap-input px-2.5 py-1.5 font-bold" /></td>
                     <td class="p-2"><input id="mc_sm_d_${id}" maxlength="80" value="${escapeAttr(item.desc)}" class="sap-input px-2.5 py-1.5" /></td>
                     <td class="p-2"><input id="mc_sm_pt_${id}" required maxlength="65" value="${escapeAttr(item.pageTitle)}" class="sap-input px-2.5 py-1.5 font-semibold text-brand" /></td>
@@ -584,14 +454,11 @@
               </tbody>
             </table>
           </div>
-          <!-- Input tersembunyi untuk submenu yang sedang terfilter agar tetap ikut tersimpan utuh -->
-          ${Object.entries(mc.subMenus)
-            .filter(([, v]) => menuFilterGroup !== 'ALL' && v.group !== menuFilterGroup)
-            .map(([id, item]) => `
-              <input type="hidden" id="mc_sm_l_${id}" value="${escapeAttr(item.label)}" />
-              <input type="hidden" id="mc_sm_d_${id}" value="${escapeAttr(item.desc)}" />
-              <input type="hidden" id="mc_sm_pt_${id}" value="${escapeAttr(item.pageTitle)}" />
-            `).join('')}
+          ${Object.entries(mc.subMenus).filter(([, v]) => menuFilterGroup !== 'ALL' && v.group !== menuFilterGroup).map(([id, item]) => `
+            <input type="hidden" id="mc_sm_l_${id}" value="${escapeAttr(item.label)}" />
+            <input type="hidden" id="mc_sm_d_${id}" value="${escapeAttr(item.desc)}" />
+            <input type="hidden" id="mc_sm_pt_${id}" value="${escapeAttr(item.pageTitle)}" />
+          `).join('')}
         </div>
 
         <div class="flex justify-end gap-2">
@@ -601,9 +468,6 @@
     `;
   }
 
-  // =========================================================================
-  // HOOK NAVIGASI, ROUTE GUARD 404, RENDER VIEW & DOM LABEL PATCHER
-  // =========================================================================
   const _origGetBackMenu = getBackTarget;
   getBackTarget = function (v) {
     if (v === 'menu_settings') return 'home';
@@ -613,9 +477,7 @@
 
   const _origIsEditingMenu = isUserEditingForm;
   isUserEditingForm = function () {
-    if (state.currentView === 'menu_settings' || (state.currentView === 'admin_panel' && state.adminTab === 'menu_cms')) {
-      return true;
-    }
+    if (state.currentView === 'menu_settings' || (state.currentView === 'admin_panel' && state.adminTab === 'menu_cms')) return true;
     return _origIsEditingMenu();
   };
 
@@ -623,17 +485,15 @@
   navigateTo = function (view, extra = null) {
     const cleanView = String(view || '').trim();
 
-    // Validasi rute: jika rute tidak dikenal -> arahkan ke Halaman 404 khusus
     if (!VALID_VIEWS.has(cleanView)) {
       requestedInvalidPath = cleanView || '(rute-kosong)';
       internalNavCount++;
       state.currentView = 'not_found_404';
-      try { history.pushState({ view: 'not_found_404' }, '', `#/404`); } catch {}
+      try { history.pushState({ view: 'not_found_404' }, '', '#404'); } catch {}
       renderAll();
       return;
     }
 
-    // Proteksi ketat RBAC: pengguna non-Admin dilarang membuka Pengaturan Menu
     if (cleanView === 'menu_settings' && !isAdminNS()) {
       showToast('Akses ditolak: Menu Pengaturan Menu khusus untuk Admin.', 'error');
       return;
@@ -642,26 +502,28 @@
     requestedInvalidPath = '';
     internalNavCount++;
     try {
-      const targetHash = cleanView === 'home' ? '#/' : `#/${cleanView}`;
-      if (location.hash !== targetHash) {
+      const targetHash = `#${cleanView}`;
+      if (location.hash !== targetHash && location.hash !== `#/${cleanView}`) {
         history.pushState({ view: cleanView, extra }, '', targetHash);
       }
     } catch {}
     _origNavigateMenu(cleanView, extra);
   };
 
-  // Terapkan kustomisasi teks ke kartu AM, AI Planning, Home, dan Header TopBar
+  // =========================================================================
+  // PATCHER DOM AMAN: TIDAK PERNAH MENYENTUH <SPAN> BADGE NOTIFIKASI MERAH!
+  // =========================================================================
   function applyCustomLabelsToRenderedDom() {
     const v = state.currentView;
     const mc = state.menuCms;
     const container = document.getElementById('appContainer');
 
-    // 1. Update TopBar Header Title & Subtitle sesuai menuCms
+    // 1. Header TopBar (hanya div di dalam blok teks judul, bukan badge)
     if (state.currentUser && v !== 'ewo_tv') {
       const topLeft = document.getElementById('topBarLeft');
       if (topLeft) {
-        const titleEl = topLeft.querySelector('.font-bold.text-sm');
-        const subEl = topLeft.querySelector('.text-\\[10px\\]');
+        const titleEl = topLeft.querySelector('div.font-bold.text-sm');
+        const subEl = topLeft.querySelector('div.text-\\[10px\\]');
         const heading = getCurrentPageHeading(v);
         if (titleEl && heading.title) titleEl.textContent = heading.title;
         if (subEl && v !== 'home' && heading.subtitle) subEl.textContent = heading.subtitle;
@@ -670,35 +532,55 @@
 
     if (!container) return;
 
-    // 2. Halaman Home: sesuaikan judul seksi, kartu Admin & Sync, serta tambahkan kartu "Pengaturan Menu" khusus Admin
+    // 2. Halaman Beranda (Home): targetkan khusus div di dalam .text-center bawah ikon/logo!
     if (state.currentUser && v === 'home') {
       const secHeading = container.querySelector('.uppercase.tracking-wider');
-      if (secHeading && mc.pages.home?.sectionHeading) {
-        secHeading.textContent = mc.pages.home.sectionHeading;
-      }
+      if (secHeading && mc.pages.home?.sectionHeading) secHeading.textContent = mc.pages.home.sectionHeading;
 
-      // Update label deskripsi AM agar memakai pengaturan Admin (menimpa hardcode am-module.js)
+      const badges = (typeof getAllBadges === 'function') ? getAllBadges() : {};
+
       container.querySelectorAll('button[onclick*="openMainModule"]').forEach(btn => {
         const oc = btn.getAttribute('onclick') || '';
         const m = oc.match(/openMainModule\('([^']+)'/);
         if (m && mc.mainMenus[m[1]]) {
-          const cfg = mc.mainMenus[m[1]];
-          const lblEl = btn.querySelector('.text-xs.font-bold');
-          const dscEl = btn.querySelector('.text-\\[10px\\]');
-          if (lblEl) lblEl.textContent = cfg.label;
-          if (dscEl) dscEl.textContent = cfg.desc;
+          const modId = m[1];
+          const cfg = mc.mainMenus[modId];
+
+          // Pastikan jika badge sebelumnya sempat tertimpa teks, kembalikan ke angka asli!
+          const badgeSpan = btn.querySelector('span.absolute');
+          if (badgeSpan) {
+            const cnt = Number(badges[modId] || 0);
+            if (cnt > 0) {
+              badgeSpan.textContent = cnt > 99 ? '99+' : String(cnt);
+            } else {
+              badgeSpan.remove();
+            }
+          }
+
+          // Targetkan KHUSUS div judul & div deskripsi di dalam kotak bawah logo (.text-center)
+          const textBox = btn.querySelector('div.text-center');
+          if (textBox) {
+            const lblEl = textBox.querySelector('div.text-xs.font-bold');
+            const dscEl = textBox.querySelector('div.text-\\[10px\\]');
+            if (lblEl) lblEl.textContent = cfg.label;
+            if (dscEl) dscEl.textContent = cfg.desc;
+          }
+          // Buka opacity penuh untuk modul aktif seperti AM
+          if (modId === 'am') btn.classList.remove('opacity-80');
         }
       });
 
       const adminTile = container.querySelector('button[onclick*="admin_panel"]');
       if (adminTile && mc.mainMenus.admin_sync_tile) {
-        const lblEl = adminTile.querySelector('.text-xs.font-bold');
-        const dscEl = adminTile.querySelector('.text-\\[10px\\]');
-        if (lblEl) lblEl.textContent = mc.mainMenus.admin_sync_tile.label;
-        if (dscEl) dscEl.textContent = mc.mainMenus.admin_sync_tile.desc;
+        const textBox = adminTile.querySelector('div.text-center');
+        if (textBox) {
+          const lblEl = textBox.querySelector('div.text-xs.font-bold');
+          const dscEl = textBox.querySelector('div.text-\\[10px\\]');
+          if (lblEl) lblEl.textContent = mc.mainMenus.admin_sync_tile.label;
+          if (dscEl) dscEl.textContent = mc.mainMenus.admin_sync_tile.desc;
+        }
       }
 
-      // Tambahkan Menu Khusus "Pengaturan Menu" HANYA untuk Admin
       const grid = container.querySelector('.grid.grid-cols-2');
       if (grid && isAdminNS() && !document.getElementById('tileMenuSettingsAdmin')) {
         const cfgTile = mc.mainMenus.menu_settings_tile || DEFAULT_MENU_CMS.mainMenus.menu_settings_tile;
@@ -715,7 +597,7 @@
       }
     }
 
-    // 3. Halaman AM Menu & AI Planning: terapkan nama submenu kustom ke setiap tombol navigasi
+    // 3. Halaman AM Menu & AI Planning: hanya ubah div teks di bawah ikon, jangan pernah sentuh span.absolute badge!
     if (state.currentUser && (v === 'am_menu' || v.startsWith('aip_'))) {
       container.querySelectorAll('button[onclick*="navigateTo"]').forEach(btn => {
         const oc = btn.getAttribute('onclick') || '';
@@ -727,21 +609,21 @@
           : mc.subMenus[targetId];
         if (!subCfg) return;
 
-        // Sidebar button di AI Planning
-        const spanOnly = btn.querySelector('span');
-        if (spanOnly && btn.children.length === 2 && v.startsWith('aip_') && v !== 'aip_menu') {
+        // Sidebar button di AI Planning (tidak punya badge merah)
+        const spanOnly = btn.querySelector(':scope > span:not(.absolute)');
+        if (spanOnly && v.startsWith('aip_') && v !== 'aip_menu') {
           spanOnly.textContent = subCfg.label;
           return;
         }
-        // Kartu launcher di AM / AI Planning Home
-        const titleNode = btn.querySelector('.font-bold.text-xs');
-        const descNode = btn.querySelector('.text-\\[11px\\]');
+        // Kartu submenu di AM / AI Planning Home (khusus elemen div, bukan span badge)
+        const titleNode = btn.querySelector('div.font-bold.text-xs, div.text-xs.font-bold');
+        const descNode = btn.querySelector('div.text-\\[11px\\]');
         if (titleNode && subCfg.label) titleNode.textContent = subCfg.label;
         if (descNode && subCfg.desc && !targetId.includes('am_scheduled')) descNode.textContent = subCfg.desc;
       });
     }
 
-    // 4. Sisipkan juga tab "Pengaturan Menu" di dalam Admin Panel khusus Admin
+    // 4. Tab Pengaturan Menu di dalam Admin Panel
     if (state.currentUser && v === 'admin_panel' && isAdminNS()) {
       const card = container.querySelector('.sap-card');
       const tabBar = card?.querySelector('.flex.border-b');
@@ -772,19 +654,13 @@
       updateDocumentSeoMeta();
       return;
     }
-
     if (v === 'menu_settings') {
-      if (!state.currentUser) {
-        _origRenderViewMenu();
-        updateDocumentSeoMeta();
-        return;
-      }
+      if (!state.currentUser) { _origRenderViewMenu(); updateDocumentSeoMeta(); return; }
       if (el) el.innerHTML = renderMenuSettingsContent();
       applyCustomLabelsToRenderedDom();
       updateDocumentSeoMeta();
       return;
     }
-
     if (!VALID_VIEWS.has(v)) {
       requestedInvalidPath = v;
       state.currentView = 'not_found_404';
@@ -805,19 +681,15 @@
     const topLeft = document.getElementById('topBarLeft');
     if (state.currentUser && topLeft && state.currentView !== 'ewo_tv') {
       const heading = getCurrentPageHeading(state.currentView);
-      const titleEl = topLeft.querySelector('.font-bold.text-sm');
-      const subEl = topLeft.querySelector('.text-\\[10px\\]');
+      const titleEl = topLeft.querySelector('div.font-bold.text-sm');
+      const subEl = topLeft.querySelector('div.text-\\[10px\\]');
       if (titleEl && heading.title) titleEl.textContent = heading.title;
       if (subEl && state.currentView !== 'home' && heading.subtitle) subEl.textContent = heading.subtitle;
     }
     updateDocumentSeoMeta();
   };
 
-  // =========================================================================
-  // DETEKSI URL / HASH TIDAK TERDAFTAR SAAT LOAD & POPSTATE BROWSER
-  // =========================================================================
   function evaluateUrlRouteOnLoadOrPop() {
-    // 1. Cek query ?404=... dari redirect 404.html statis
     const params = new URLSearchParams(location.search);
     if (params.get('notfound')) {
       requestedInvalidPath = params.get('notfound');
@@ -826,21 +698,6 @@
       return;
     }
 
-    // 2. Cek pathname jika bukan root / index.html
-    const pathClean = location.pathname.replace(/\/+$/, '');
-    const lastSeg = pathClean.split('/').pop() || '';
-    if (lastSeg && !/\.(html?|php)$/i.test(lastSeg) && lastSeg !== '') {
-      // Izinkan jika sedang berada di subfolder proyek yang memang memuat index.html,
-      // namun jika hash kosong dan segmennya tidak valid saat dipanggil via SPA rewrite:
-      if (window.__LUMAINT_FORCE_404__) {
-        requestedInvalidPath = location.pathname;
-        state.currentView = 'not_found_404';
-        renderAll();
-        return;
-      }
-    }
-
-    // 3. Cek hash route (#/nama_view)
     const rawHash = location.hash.replace(/^#\/?/, '').split('?')[0].trim();
     if (!rawHash) return;
 
@@ -873,7 +730,6 @@
   window.addEventListener('hashchange', evaluateUrlRouteOnLoadOrPop);
   window.addEventListener('popstate', evaluateUrlRouteOnLoadOrPop);
 
-  // Inisialisasi awal
   syncLabelsToStructures();
   evaluateUrlRouteOnLoadOrPop();
   renderAll();
