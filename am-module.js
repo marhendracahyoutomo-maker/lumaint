@@ -2229,7 +2229,9 @@
     t.status = 'WAITING_VERIFY';
 
     const ngPts = pts.filter(p => p.status === 'NG');
-    const autoAbn = t.scheduleId ? window.AIP?.rules?.autoCreateAbnOnNotOk !== false : state.amConfig.ticketParams.autoCreateAbnOnNg;
+    // Tiket abnormality otomatis hanya untuk temuan Basic Condition (bukan O-Ring, Teflon, dll.)
+    const isBasic = t.amType === 'BASIC_CONDITION' || t.planningActivityId === 'ACT-BASIC';
+    const autoAbn = isBasic && (t.scheduleId ? window.AIP?.rules?.autoCreateAbnOnNotOk !== false : state.amConfig.ticketParams.autoCreateAbnOnNg);
     if (ngPts.length > 0 && autoAbn && !t.generatedAbnId && typeof nextAbnId === 'function') {
       const prior = state.abnTickets.find(a => a.sourceAmId === t.id);
       if (prior) t.generatedAbnId = prior.id;

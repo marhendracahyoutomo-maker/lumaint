@@ -310,19 +310,10 @@
     };
     const existing = AIP.schedules.find(s => s.id === row.id);
     const ticketExists = (state.amTickets || []).some(t => t.scheduleId === row.id);
-    if (!rec.ticketApproved && ticketExists && existing && ['plan_date','shift_code','machine_code','activity_id','status'].some(k => existing[k] !== row[k])) throw new Error('Tiket sudah dibuat. Edit atau batalkan melalui Wadah Jadwal Admin.');
+    if (ticketExists && existing && ['plan_date','shift_code','machine_code','activity_id','status'].some(k => existing[k] !== row[k])) throw new Error('Tiket sudah dibuat. Edit atau batalkan melalui Wadah Jadwal Admin.');
     const dup = AIP.schedules.find(s => s.id !== row.id && s.status !== 'Cancelled' && s.plan_date === row.plan_date && s.shift_code === row.shift_code && s.machine_code === row.machine_code && s.activity_id === row.activity_id);
     if (dup && row.status !== 'Cancelled') throw new Error('Jadwal duplikat untuk mesin, kegiatan, tanggal dan shift.');
     if (!aipIsValidDate(row.plan_date) || !['S1','S2','S3'].includes(row.shift_code) || !['A','B','C','NS'].includes(String(row.grup||'').toUpperCase()) || !aipMachinesAll().some(m=>m.code===row.machine_code && m.activeAm!==false) || !AIP.activities.some(a=>a.id===row.activity_id && a.active)) throw new Error('Tanggal, shift, mesin atau kegiatan tidak valid.');
-    if (row.status !== 'Cancelled') {
-      const act = aipAct(row.activity_id), day = d => Date.parse(d + 'T00:00:00Z') / 864e5;
-      const others = AIP.schedules.filter(x => x.id !== row.id && x.status !== 'Cancelled' && x.machine_code === row.machine_code);
-      const period = act?.frequency === 'BIWEEKLY' ? 14 : act?.frequency === 'WEEKLY' ? 7 * (act.intervalValue || 1) : 0;
-      if (period && others.some(x => x.activity_id === row.activity_id && Math.abs(day(x.plan_date) - day(row.plan_date)) < period)) throw new Error(`${row.machine_name}: melanggar frekuensi ${period} hari`);
-      const rules = [['preventTeflonWithOring','TEFLON','ORING'],['preventRollingWithTeflon','ROLLING_MO','TEFLON'],['preventRollingWithOring','ROLLING_MO','ORING']];
-      const clash = others.find(x => x.plan_date === row.plan_date && (AIP.rules.antiConflictScope === 'SAME_DAY' || x.shift_code === row.shift_code) && rules.some(([k,a,b]) => { const c = aipAct(x.activity_id)?.code; return AIP.rules[k] && ((act?.code === a && c === b) || (act?.code === b && c === a)); }));
-      if (clash) throw new Error(`${row.machine_name}: bentrok dengan ${aipActName(clash.activity_id)}`);
-    }
     if (typeof sbClient !== 'undefined' && sbClient) {
       const { error } = await sbClient.from('am_schedules').upsert(row);
       if (error) throw new Error(error.code === '23505' ? `Jadwal duplikat (${row.plan_date} ${row.shift_code} ${row.machine_name})` : error.message);
@@ -400,7 +391,7 @@
   function viewAipInput() {
     if (!aipCanStaff()) return `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#BB0000] font-bold">Akses khusus Admin / Staff.</div>`;
     const machs = aipMachinesAll();
-    const acts = aipPlanActs();
+    const acts = AIP.activities.filter(a => a.active);
     const filteredSch = AIP.schedules.filter(s => AIP.schedFilter === 'ALL' || s.status === AIP.schedFilter);
 
     return `
@@ -426,7 +417,6 @@
             <span class="text-[11px] text-[#6A6D70]">Otomatis membaca tab PLANNING (SHIFT 1/2/3 &amp; sel AM)</span>
             <input type="file" accept=".xlsx,.xls,.csv" onchange="aipHandleExcelUpload(event)" class="hidden" />
           </label>
-          <select id="aipPlanAct" class="border rounded-lg p-2 text-xs"><option value="">Kegiatan untuk planning produksi (hanya sel AM jika kosong)</option>${aipPlanActs().map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('')}</select><button type="button" onclick="aipBuildFromParams()" class="border rounded-lg p-2 text-xs font-bold">Hitung jadwal 15 hari dari parameter</button>
         </div>
 
         ${AIP.drafts.length ? `
@@ -462,7 +452,7 @@
                           ${acts.map(a => `<option value="${escapeAttr(a.id)}" ${d.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}
                         </select>
                       </td>
-                      <td class="p-2 min-w-[170px]">${aipPicCell(d, i)}<div class="text-[10px] mt-1">Keikutsertaan mesin</div><select aria-label="Keikutsertaan" onchange="aipEditDraft(${i},'participation',this.value)"><option value="">Perlu cek</option><option value="true" ${d.participation===true?'selected':''}>Ikut</option><option value="false" ${d.participation===false?'selected':''}>Tidak ikut</option></select><input value="${escapeAttr(d.notes || '')}" placeholder="Catatan..." onchange="AIP.drafts[${i}].notes=this.value" class="sap-input px-1.5 py-1 text-[11px]"/></td>
+                      <td class="p-2 min-w-[140px]"><select aria-label="Keikutsertaan" onchange="aipEditDraft(${i},'participation',this.value)"><option value="">Perlu cek</option><option value="true" ${d.participation===true?'selected':''}>Ikut</option><option value="false" ${d.participation===false?'selected':''}>Tidak ikut</option></select><input value="${escapeAttr(d.notes || '')}" placeholder="Catatan..." onchange="AIP.drafts[${i}].notes=this.value" class="sap-input px-1.5 py-1 text-[11px]"/></td>
                       <td class="p-2 text-[10px]">${d.needs_verify ? `<span class="text-[#E9730C] font-bold">⚠ Perlu Verifikasi</span><div class="text-[#6A6D70]">${escapeHtml(d.verify_reason)}</div>` : `<span class="text-[#107E3E] font-bold">✓ Siap</span>`}</td>
                     </tr>
                   `).join('')}
@@ -513,133 +503,20 @@
   // Pencocokan hanya dengan identitas/alias eksplisit; angka tidak dicocokkan secara parsial.
   const aipNorm = v => String(v ?? '').toUpperCase().trim().replace(/[^A-Z0-9]/g, '');
   const aipAliases = v => Array.isArray(v) ? v : String(v || '').split(/[,;\n]/);
-  const aipMachNo = v => { const t = String(v ?? '').toUpperCase().replace(/M\s*\/\s*C|MACHINE|MESIN|\bMC/g, ' ').split(/[^A-Z0-9]+/).find(x => /^\d+$/.test(x)); return t ? Number(t) : null; };
   window.aipMatchMaster = (raw, list, fields) => {
     const key = aipNorm(raw); if (!key) return null;
-    const isMach = fields.includes('code') && !fields.includes('id');
-    const names = item => {
-      const native = isMach ? (state.amConfig?.machines || []).find(m => [m.code, ...aipAliases(m.alias)].some(x => x && (aipNorm(x) === aipNorm(item.code) || aipNorm(x) === aipNorm(item.name)))) : null;
-      return [...fields.flatMap(f => f === 'aliases' ? aipAliases(item[f]) : [item[f]]), ...aipAliases(item.alias), native?.code, ...aipAliases(native?.alias)].filter(Boolean);
-    };
-    let hits = list.filter(i => names(i).some(v => aipNorm(v) === key));
-    // "21", "MC 21", "Machine 21": cocokkan nomor, hanya jika hasilnya tunggal
-    if (!hits.length && isMach && /^\s*(M\s*\/\s*C|MC|MACHINE|MESIN)?[\s.#-]*\d+\s*$/i.test(String(raw)))
-      hits = list.filter(i => names(i).some(v => aipMachNo(v) === aipMachNo(raw)));
-    // Urutan kata & nol di depan diabaikan: "APL4S 21 8L (LIM08020)" = "APL4S 8L 21", "HUITUO 01" = "HUITUO 1"
-    const sig = v => String(v).toUpperCase().replace(/\(.*?\)/g, ' ').split(/[^A-Z0-9]+/).filter(Boolean).map(x => x.replace(/^0+(?=\d)/, '')).sort().join(' ');
-    if (!hits.length && isMach) hits = list.filter(i => names(i).some(v => sig(v) === sig(raw)));
-    return hits.length === 1 ? hits[0] : null;
-  };
-  const ACT_ALIAS = { ORING: ['Ganti O-Ring','Replace O-Ring'], TEFLON: ['Ganti Teflon','Replace Teflon'], CHECKLIST: ['Cek Mesin','AM Checklist'], BASIC: ['Basic Condition'] };
-  const aipParticipation = v => {
-    if (v === true || v === false) return v;
-    const t = String(v ?? '').trim().toUpperCase();
-    return /^(TRUE|YES|YA|Y|OK|1|V|X|✓|✔|☑|IKUT)$/.test(t) ? true : /^(FALSE|NO|TIDAK|N|0|-|☐|✗|TIDAK IKUT)$/.test(t) ? false : null;
-  };
-  const aipDate = v => {
-    if (typeof v === 'number') return new Date(Math.round((Math.floor(v) - 25569) * 864e5)).toISOString().slice(0, 10);
-    const t = String(v ?? '').trim().toUpperCase();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-    const M = ['JAN','FEB','MAR','APR','ME','JUN','JUL','AG','SEP','O','NOV','DE'];
-    const m = t.match(/^(\d{1,2})[\s\/.-]+(\d{1,2}|[A-Z]+)[\s\/.-]+(\d{4})$/);
-    if (!m) return t;
-    const mo = /\d/.test(m[2]) ? Number(m[2]) : M.findIndex(x => m[2].startsWith(x)) + 1;
-    return `${m[3]}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  };
-  const aipShift = v => String(v ?? '').toUpperCase().replace(/SHIFT|\s/g, '').replace(/^([123])$/, 'S$1');
-  const HDR = { PLAN_DATE: ['PLANDATE','TANGGAL','TGL','DATE'], SHIFT: ['SHIFT','SHIFTCODE'], MACHINE: ['MACHINECODE','MACHINE','MESIN','NOMESIN','NAMAMESIN','MC'], ACT: ['ACTIVITYID','ACTIVITY','KEGIATAN','JENISKEGIATAN','PEKERJAAN'], IKUT: ['IKUT','KEIKUTSERTAAN','CEKLIS','CENTANG'], PIC: ['PIC','PELAKSANA'], NOTES: ['NOTES','KETERANGAN','CATATAN'] };
-  // Satu pembaca tabel untuk Excel, CSV dan Google Sheets
-  const aipTableDrafts = rows => {
-    const col = (r, k) => r.findIndex(c => HDR[k].includes(aipNorm(c)));
-    const h = rows.slice(0, 20).findIndex(r => col(r, 'MACHINE') >= 0 && col(r, 'ACT') >= 0);
-    if (h < 0) return null;
-    const idx = {}; Object.keys(HDR).forEach(k => idx[k] = col(rows[h], k));
-    return rows.slice(h + 1).map(r => {
-      const g = k => r[idx[k]] ?? '';
-      const mc = String(g('MACHINE')).trim(), act = String(g('ACT')).trim();
-      return (mc || act) ? { keep: true, plan_date: aipDate(g('PLAN_DATE')), shift_code: aipShift(g('SHIFT')), machine_raw: mc, activity_raw: act, participation: g('IKUT'), suggested_pic: String(g('PIC')), notes: String(g('NOTES')) } : null;
-    }).filter(Boolean);
-  };
-  const aipFinishDrafts = list => list.map(aipPrepareDraft).map(d => { const r = aipDraftReasons(d); return { ...d, needs_verify: r.length > 0, verify_reason: r.join('; ') }; });
-  window.aipPrepareDraft = (d) => {
-    const m = aipMatchMaster(d.machine_raw || d.machine_code, aipMachinesAll(), ['code','name','aliases']);
-    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, aipPlanActs().map(x=>({...x, aliases:[...aipAliases(x.aliases), ...(ACT_ALIAS[x.code]||[])]})), ['id','code','name','aliases']);
-    const flag = d.participation ?? d.ikut_kegiatan ?? d.included;
-    const participation = aipParticipation(flag);
-    return {...d, machine_code:m?.code || '', machine_name:m?.name || d.machine_raw || '', activity_id:a?.id || '', activity_name:a?.name || d.activity_raw || d.activity_name || '', participation};
-  };
-  // Aturan kalender per kegiatan (Master Kegiatan)
-  const aipDay = d => Date.parse(d + 'T00:00:00Z') / 864e5;
-  const aipISO = n => new Date(n * 864e5).toISOString().slice(0, 10);
-  const aipWd = n => new Date(n * 864e5).getUTCDay();
-  const aipNth = n => Math.ceil(new Date(n * 864e5).getUTCDate() / 7);
-  window.aipDue = (a, date) => {
-    const n = aipDay(date), wd = a.weekday ?? '', wk = Number(a.weekOfMonth) || 0;
-    const start = a.startDate ? aipDay(a.startDate) : null;
-    const periodic = ['WEEKLY','BIWEEKLY','MONTHLY'].includes(a.frequency);
-    if (!periodic) return (start === null || n >= start) && (wd === '' || aipWd(n) === Number(wd));
-    if (start === null) return wd === '' || aipWd(n) === Number(wd) ? null : false; // null = tanggal mulai belum diatur
-    let first = start;
-    for (let i = 0; i < 70 && !((wd === '' || aipWd(first) === Number(wd)) && (!wk || aipNth(first) === wk)); i++) first++;
-    if (n < first) return false;
-    if (a.frequency === 'MONTHLY') return aipWd(n) === aipWd(first) && aipNth(n) === aipNth(first);
-    return (n - first) % (a.frequency === 'BIWEEKLY' ? 14 : 7 * (a.intervalValue || 1)) === 0;
-  };
-  const aipParamReason = (a, d) => {
-    if (!a || !/^\d{4}-\d{2}-\d{2}$/.test(d.plan_date || '')) return '';
-    const due = aipDue(a, d.plan_date), list = a.machines || [];
-    if (due === false) return 'Parameter: di luar hari/tanggal pelaksanaan';
-    if (list.length && !list.includes(d.machine_code)) return 'Parameter: mesin tidak mengikuti kegiatan';
-    if (due && a.rotateMachines && list.length && ['WEEKLY','BIWEEKLY'].includes(a.frequency)) {
-      let k = -1; for (let n = aipDay(a.startDate); n <= aipDay(d.plan_date); n++) if (aipDue(a, aipISO(n))) k++;
-      const order = aipMachinesAll().filter(m => list.includes(m.code)).sort((x, y) => (x.teflonOrder || 0) - (y.teflonOrder || 0));
-      const per = a.machinesPerPeriod || 1;
-      if (![...Array(per)].some((_, i) => order[(k * per + i) % order.length]?.code === d.machine_code)) return 'Parameter: bukan giliran rotasi mesin ini';
-    }
-    return '';
-  };
-  window.aipBuildFromParams = () => {
-    const out = [], today = aipDay(aipToday());
-    aipPlanActs().filter(a => a.startDate && (a.machines || []).length).forEach(a => {
-      for (let n = today; n < today + 15; n++) (a.machines).forEach(code => (a.shift ? [a.shift] : a.frequency === 'SHIFTLY' ? ['S1','S2','S3'] : ['S1']).forEach(shift_code => {
-        const d = { keep: true, plan_date: aipISO(n), shift_code, machine_code: code, machine_name: aipMachinesAll().find(m => m.code === code)?.name || code, activity_id: a.id, participation: true };
-        if (!aipDraftReasons(d).length) out.push(d);
-      }));
+    const matches = list.filter(item => {
+      const native = fields.includes('code') ? (state.amConfig?.machines || []).find(m=>aipNorm(m.code)===aipNorm(item.code) || aipNorm(m.code)===aipNorm(item.name)) : null;
+      return fields.flatMap(f => f === 'aliases' ? aipAliases(item[f]) : [item[f]]).concat(aipAliases(native?.alias)).some(v => v && aipNorm(v) === key);
     });
-    if (!out.length) return showToast('Tidak ada jadwal jatuh tempo. Isi Tanggal Mulai dan Mesin di Master Kegiatan.', 'info');
-    AIP.drafts = out; AIP.draftSource = 'Parameter'; renderCurrentView();
+    return matches.length === 1 ? matches[0] : null;
   };
-  window.aipPlanActs = () => AIP.activities.filter(a => a.active && a.code !== 'ROLLING_MO');
-  window.aipMoList = grup => {
-    const G = String(grup || '').toUpperCase(), role = u => getNormalizedRole(u) === 'MO';
-    const off = n => state.rosterOverrides?.[n]?.status === 'CUTI';
-    const cfg = (AIP.rollingCfg || []).filter(m => m.active && String(m.grup || '').toUpperCase() === G).map(m => ({ name: m.moName, order: Number(m.order) || 0, cap: Number(m.capacity) }));
-    const list = cfg.length ? cfg : (state.users || []).filter(u => role(u) && String(u.grup || '').toUpperCase() === G).map((u, i) => ({ name: u.idUser, order: i }));
-    return list.filter(m => !off(m.name));
-  };
-  // Giliran: MO yang paling lama tidak mengerjakan kegiatan ini, dalam batas kapasitas harian
-  window.aipSuggestMo = (d, planned = []) => {
-    const act = aipAct(d.activity_id);
-    if (!act || act.targetRole !== 'MO' || !d.plan_date) return { name: '', last: null };
-    const past = [...(state.amTickets || []).filter(t => t.status !== 'CANCELLED').map(t => ({ mo: t.executorName || t.suggestedMo, date: t.planDate, shift: t.shiftCode, act: t.planningActivityId, type: t.typeLabel, machine: t.machineName })),
-      ...planned.map(p => ({ mo: p.suggested_pic, date: p.plan_date, shift: p.shift_code, act: p.activity_id, machine: p.machine_name }))].filter(x => x.mo);
-    const same = past.filter(x => x.act === act.id || x.type === act.name);
-    const key = x => `${x.date} ${x.shift}`;
-    const lastOf = n => same.filter(x => x.mo === n).map(key).sort().pop() || '';
-    const load = n => past.filter(x => x.mo === n && x.date === d.plan_date).length;
-    const list = aipMoList(aipShiftToGrup(d.shift_code, d.plan_date));
-    const free = list.filter(m => load(m.name) < (m.cap || AIP.rules.moDailyCapacity || 3));
-    const pick = (free.length ? free : list).sort((a, b) => lastOf(a.name).localeCompare(lastOf(b.name)) || load(a.name) - load(b.name) || a.order - b.order)[0];
-    const last = same.filter(x => String(x.machine).toUpperCase() === String(d.machine_name).toUpperCase() && x.date <= d.plan_date).sort((a, b) => key(b).localeCompare(key(a)))[0];
-    return { name: pick?.name || '', last: last || null };
-  };
-  const aipPicCell = (d, i) => {
-    if (aipAct(d.activity_id)?.targetRole !== 'MO') return '<div class="text-[10px]">Pelaksana: Operator (ditentukan Staff)</div>';
-    const planned = AIP.drafts.slice(0, i).filter(x => x.keep);
-    const s = aipSuggestMo(d, planned);
-    if (!d.picManual) d.suggested_pic = s.name;
-    const names = aipMoList(aipShiftToGrup(d.shift_code, d.plan_date)).map(m => m.name);
-    return `<div class="text-[10px] font-bold">${d.picManual ? 'MO dipilih' : 'Saran MO (rolling)'}</div><select aria-label="MO" class="sap-input px-1.5 py-1 text-[11px]" onchange="AIP.drafts[${i}].suggested_pic=this.value;AIP.drafts[${i}].picManual=true;renderCurrentView()"><option value="">Belum ditentukan</option>${names.map(n => `<option value="${escapeAttr(n)}" ${d.suggested_pic === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select><div class="text-[10px]">Terakhir di mesin ini: ${s.last ? escapeHtml(`${s.last.mo} (${s.last.date})`) : 'belum ada data'}</div>`;
+  window.aipPrepareDraft = (d) => {
+    const m = aipMatchMaster(d.machine_code || d.machine_raw, aipMachinesAll(), ['code','name','aliases']);
+    const a = aipMatchMaster(d.activity_id || d.activity_raw || d.activity_name, AIP.activities.filter(x=>x.active), ['id','code','name','aliases']);
+    const flag = d.participation ?? d.ikut_kegiatan ?? d.included;
+    const participation = flag === true || /^(TRUE|YES|YA|OK|1|✓|✔|X)$/i.test(String(flag).trim()) ? true : flag === false || /^(FALSE|NO|TIDAK|0)$/i.test(String(flag).trim()) ? false : null;
+    return {...d, machine_code:m?.code || '', machine_name:m?.name || d.machine_raw || '', activity_id:a?.id || '', activity_name:a?.name || d.activity_raw || d.activity_name || '', participation};
   };
   window.aipDraftReasons = d => {
     const m = aipMachinesAll().find(x=>x.code===d.machine_code);
@@ -649,9 +526,7 @@
     if (!['S1','S2','S3'].includes(d.shift_code)) r.push('Shift tidak valid');
     if (!m) r.push('Mesin tidak cocok dengan master'); else if (!m.activeAm) r.push('Mesin nonaktif');
     if (!a) r.push('Kegiatan tidak cocok dengan master');
-    const param = aipParamReason(a, d); if (param) r.push(param);
-    const listed = (a?.machines || []).includes(d.machine_code);
-    if (d.participation !== true && ((a?.onlyScheduled !== false && !listed) || d.participation === false)) r.push(d.participation === false ? 'Tidak ikut kegiatan' : 'Keikutsertaan perlu verifikasi');
+    if (d.participation !== true && (a?.onlyScheduled !== false || d.participation === false)) r.push(d.participation === false ? 'Tidak ikut kegiatan' : 'Keikutsertaan perlu verifikasi');
     return r;
   };
   window.aipEditDraft = (idx, field, val) => {
@@ -684,7 +559,7 @@
           mimeType: f.type,
           base64Data: b64,
           knownMachines: aipMachinesAll().map(m => ({ code: m.code, name: m.name })),
-          knownActivities: aipPlanActs().map(a => ({ id: a.id, name: a.name }))
+          knownActivities: AIP.activities.filter(a => a.active).map(a => ({ id: a.id, name: a.name }))
         }
       });
       if (error || !data?.ok) throw new Error(data?.error || error?.message || 'AI OCR gagal');
@@ -692,7 +567,7 @@
         const mm = aipMachinesAll().find(m => m.code === it.machine_code);
         return { ...it, keep: true, machine_name: mm?.name || it.machine_raw || '' };
       });
-      AIP.drafts = AIP.drafts.map(aipPrepareDraft).map(d => { const r=aipDraftReasons(d); return {...d, keep:!r.some(x=>x.startsWith('Parameter:')), needs_verify:r.length>0, verify_reason:r.join('; ')}; });
+      AIP.drafts = AIP.drafts.map(aipPrepareDraft).map(d => { const r=aipDraftReasons(d); return {...d, needs_verify:r.length>0, verify_reason:r.join('; ')}; });
       AIP.draftSource = `AI Vision (${f.name})`;
       if (!AIP.drafts.length) showToast('Tidak ada baris kegiatan ditemukan di dokumen.', 'info');
       else showToast(`AI menemukan ${AIP.drafts.length} baris jadwal. Silakan periksa & validasi!`);
@@ -711,9 +586,15 @@
       const res = await fetch(url);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const rows = (await res.text()).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map(aipParseCsvLine);
-      const list = aipTableDrafts(rows);
-      if (!list) throw new Error('Header kolom mesin dan kegiatan tidak ditemukan');
-      AIP.drafts = aipFinishDrafts(list);
+      const hdr = rows.shift().map(x=>x.toUpperCase());
+      if (!['PLAN_DATE','MACHINE_CODE','ACTIVITY_ID'].every(k=>hdr.includes(k))) throw new Error('Header wajib: PLAN_DATE, MACHINE_CODE, ACTIVITY_ID');
+      AIP.drafts = rows.map(r=>{
+        const get=k=>r[hdr.indexOf(k)]||'';
+        const mm=aipMachinesAll().find(m=>m.code.toUpperCase()===get('MACHINE_CODE').toUpperCase());
+        const aa=AIP.activities.find(a=>a.id.toUpperCase()===get('ACTIVITY_ID').toUpperCase());
+        const shift=(get('SHIFT_CODE')||get('SHIFT')).toUpperCase();
+        return {keep:true,plan_date:get('PLAN_DATE'),shift_code:shift,machine_raw:get('MACHINE_CODE'),machine_code:mm?.code||'',machine_name:mm?.name||'',activity_id:aa?.id||'',activity_name:aa?.name||'',suggested_pic:get('PIC'),notes:get('NOTES'),needs_verify:!mm||!aa||!/^\d{4}-\d{2}-\d{2}$/.test(get('PLAN_DATE'))||!['S1','S2','S3'].includes(shift)};
+      });
       AIP.draftSource='Google Sheets'; renderCurrentView();
     } catch(err){showToast('Gagal tarik Google Sheets: '+err.message,'error');}
   };
@@ -731,13 +612,30 @@
         return m ? `${m[3]}-${String(idMonths[m[2]]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}` : '';
       };
 
-      const drafts = [], unknown = new Set(), excluded = new Set();
+      const drafts = [];
       let foundPlanSheet = '';
       for (const sn of wb.SheetNames) {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
         const top = rows.slice(0, 15).map(r => r.join(' ')).join(' ').toUpperCase();
-        const table = aipTableDrafts(rows);
-        if (table) { foundPlanSheet = sn; drafts.push(...table); continue; }
+        // Dukung format Template Sederhana (PLAN_DATE, SHIFT, MACHINE_CODE, ACTIVITY_ID)
+        if (top.includes('MACHINE_CODE') && top.includes('ACTIVITY_ID')) {
+          foundPlanSheet = sn;
+          const hdr = rows[0].map(x => String(x || '').trim().toUpperCase());
+          rows.slice(1).forEach(r => {
+            const get = k => String(r[hdr.indexOf(k)] ?? '').trim();
+            const mc = get('MACHINE_CODE'), act = get('ACTIVITY_ID'), rawDate = r[hdr.indexOf('PLAN_DATE')], pd = typeof rawDate === 'number' ? XLSX.SSF.format('yyyy-mm-dd', rawDate) : get('PLAN_DATE'), sh = (get('SHIFT') || get('SHIFT_CODE')).toUpperCase().replace(/SHIFT\s*/, 'S');
+            if (!mc && !act) return;
+            const mm = machs.find(x => x.code.toUpperCase() === mc.toUpperCase());
+            const aa = AIP.activities.find(x => x.id.toUpperCase() === act.toUpperCase());
+            const reasons = [];
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(pd)) reasons.push('Format tanggal harus YYYY-MM-DD');
+            if (!['S1','S2','S3'].includes(sh.toUpperCase())) reasons.push('Shift harus S1/S2/S3');
+            if (!mm) reasons.push('Kode mesin tidak ada di Master');
+            if (!aa) reasons.push('ID kegiatan tidak ada di Master');
+            drafts.push({ keep: true, plan_date: pd, shift_code: sh.toUpperCase(), machine_raw: mc, machine_code: mm?.code || '', machine_name: mm?.name || mc, activity_id: aa?.id || '', activity_name: aa?.name || act, notes: get('NOTES') || get('KETERANGAN'), suggested_pic: get('PIC'), participation: get('STATUS') || get('KEIKUTSERTAAN') || get('IKUT'), needs_verify: reasons.length > 0, verify_reason: reasons.join('; ') });
+          });
+          continue;
+        }
         // Dukung format Planning Pabrik MIM/LIQ2/GEN/FRM033 (hanya tarik sel bertuliskan AM atau KETERANGAN AM!)
         if (top.includes('SHIFT 1') && (top.includes('REGU') || top.includes('MESIN'))) {
           foundPlanSheet = sn;
@@ -754,29 +652,34 @@
             if (sRow >= 0) break;
           }
           const skeys = Object.keys(sCols);
-          const pick = aipAct(document.getElementById('aipPlanAct')?.value);
           for (let r = sRow + 2; r < rows.length; r++) {
             const row = rows[r];
-            const raw = row.slice(0, 3).map(x => String(x).trim()).find(x => /[A-Z]{2}/i.test(x));
-            const mm = raw && aipMatchMaster(raw, machs, ['code','name','aliases']);
-            if (!mm) { if (raw && /\(L[A-Z]+\d+\)/i.test(raw)) unknown.add(raw); continue; }
-            skeys.forEach((sk, n) => {
-              const block = row.slice(sCols[sk], n + 1 < skeys.length ? sCols[skeys[n + 1]] : sCols[sk] + 6).map(x => String(x ?? '').trim());
-              const marked = block.some(x => /^AM\b|\bADA AM\b/i.test(x));
-              if (!marked && !(pick && block[1])) return;
-              if (!mm.activeAm || (pick?.code === 'ORING' && !mm.oringQty) || (pick?.code === 'TEFLON' && !mm.teflonQty)) { excluded.add(mm.name); return; }
-              drafts.push({ keep: true, plan_date: planDate, shift_code: sk, machine_raw: raw, machine_code: mm.code, activity_id: pick?.id || '', participation: pick && !pick.onlyScheduled ? true : marked && pick ? true : null, notes: block.filter(Boolean).join(' ') });
+            const cellTxt = `${row[0] || ''} ${row[1] || ''}`.toUpperCase();
+            const mm = aipFindMachine(cellTxt);
+            if (!mm) continue;
+            skeys.forEach((sk, idx) => {
+              const sc = sCols[sk], ec = skeys[idx + 1] ? sCols[skeys[idx + 1]] : row.length;
+              const block = row.slice(sc, ec).map(x => String(x ?? '').trim());
+              const hasAm = block.some(x => /^AM(\b|\s|$)/i.test(x) || /\bADA AM\b/i.test(x));
+              if (hasAm) {
+                drafts.push({
+                  keep: true, plan_date: planDate, shift_code: sk,
+                  machine_raw: String(row[1] || row[0]), machine_code: mm.code, machine_name: mm.name,
+                  activity_id: '', activity_name: 'AM (Pilih jenis kegiatan)',
+                  suggested_pic: block[0] || '', notes: block.join(' ').trim(),
+                  needs_verify: true, verify_reason: 'Terdeteksi sel AM dari Planning — mohon pilih jenis kegiatan AM yang sesuai'
+                });
+              }
             });
           }
           continue;
         }
       }
       if (!foundPlanSheet || !drafts.length) {
-        return showToast('Tidak ada baris jadwal. Untuk planning produksi, pilih dulu kegiatan di bawah tombol upload dan pastikan mesinnya aktif di Master.', 'info');
+        return showToast('Tidak ada jadwal AM terbaca di Excel. Pastikan pakai Template atau sheet PLANNING dengan sel AM.', 'info');
       }
-      if (excluded.size || unknown.size) alert(`Tidak ditarik (nonaktif / nozzle 0): ${[...excluded].join(', ') || '-'}\nTidak cocok Master Mesin: ${[...unknown].join(', ') || '-'}`);
       AIP.drafts = drafts;
-      AIP.drafts = AIP.drafts.map(aipPrepareDraft).map(d => { const r=aipDraftReasons(d); return {...d,keep:!r.some(x=>x.startsWith('Parameter:')),needs_verify:r.length>0,verify_reason:r.join('; ')}; });
+      AIP.drafts = AIP.drafts.map(aipPrepareDraft).map(d => { const r=aipDraftReasons(d); return {...d,needs_verify:r.length>0,verify_reason:r.join('; ')}; });
       AIP.draftSource = `Excel: ${f.name} (semua sheet dikenali)`;
       renderCurrentView();
       showToast(`Ditemukan ${drafts.length} baris dari Excel. Silakan periksa & validasi!`);
@@ -786,41 +689,31 @@
   };
 
   window.aipSaveDrafts = async () => {
-    const picked = AIP.drafts.filter(d => d.keep), valid = picked.filter(d => !aipDraftReasons(d).length);
-    if (!valid.length) return showToast(picked.length ? aipDraftReasons(picked[0]).join('; ') : 'Centang minimal 1 baris!', 'error');
-    const live = AIP.schedules.filter(s => s.status !== 'Cancelled');
-    const same = (s, d) => s.plan_date === d.plan_date && s.machine_code === d.machine_code && s.activity_id === d.activity_id;
-    const used = new Set(), plan = valid.map(d => { const old = live.find(s => same(s, d) && s.shift_code === d.shift_code); if (old) used.add(old.id); return { d, old }; });
-    // shift berubah pada tanggal yang sama = tiket yang sama
-    plan.filter(p => !p.old).forEach(p => { p.old = live.find(s => !used.has(s.id) && same(s, p.d)); if (p.old) used.add(p.old.id); });
-    const changed = p => p.old && p.old.shift_code !== p.d.shift_code;
-    const acts = new Set(valid.map(d => d.activity_id)), dates = new Set(valid.map(d => d.plan_date));
-    const missing = live.filter(s => !used.has(s.id) && acts.has(s.activity_id) && dates.has(s.plan_date));
-    const line = s => `${s.plan_date} ${s.shift_code} ${s.machine_name} ${aipActName(s.activity_id)}`;
-    const part = (t, a) => `\n${t}: ${a.length}${a.length ? '\n- ' + a.slice(0, 8).join('\n- ') : ''}`;
-    if (!confirm('PREVIEW PERUBAHAN' + part('BARU', plan.filter(p => !p.old).map(p => line(p.d))) + part('UBAH SHIFT', plan.filter(changed).map(p => `${line(p.old)} → ${p.d.shift_code}`)) + part('TETAP', plan.filter(p => p.old && !changed(p)).map(p => line(p.old))) + part('TIDAK ADA DI FILE (tidak diubah)', missing.map(line)) + '\n\nApprove?')) return;
-    let done = 0; const errors = [], handled = new Set();
-    for (const { d, old } of plan) {
-      if (old && old.shift_code === d.shift_code && old.status === 'Tervalidasi') { handled.add(d); continue; }
+    const picked = AIP.drafts.filter(d => d.keep);
+    if (!picked.length) return showToast('Centang minimal 1 baris!', 'error');
+    let saved = 0, skipped = 0;
+    const handled = new Set();
+    for (const d of picked) {
+      const reasons = aipDraftReasons(d);
+      if (reasons.length) { skipped++; await aipLogEngine({outcome:'SKIPPED_INVALID', reason:reasons.join('; ')}); continue; }
+      const dup = AIP.schedules.some(s => s.status !== 'Cancelled' && s.plan_date === d.plan_date && s.shift_code === d.shift_code && s.machine_code === d.machine_code && s.activity_id === d.activity_id);
+      if (dup) { skipped++; handled.add(d); await aipLogEngine({ plan_date: d.plan_date, shift_code: d.shift_code, machine_code: d.machine_code, activity_id: d.activity_id, outcome: 'SKIPPED_DUP', reason: 'Jadwal sudah ada (anti-duplikat)' }); continue; }
       try {
-        const m = aipMachinesAll().find(x => x.code === d.machine_code), code = aipAct(d.activity_id)?.code;
-        const rec = { ...(old || { id: aipUid('SCH'), source: AIP.draftSource.includes('AI') ? 'IMAGE_AI' : 'EXCEL', suggested_pic: d.suggested_pic || '' }),
-          plan_date: d.plan_date, shift_code: d.shift_code, grup: aipShiftToGrup(d.shift_code, d.plan_date), machine_code: d.machine_code, machine_name: d.machine_name, activity_id: d.activity_id,
-          status: aipCanAdmin() ? 'Tervalidasi' : 'Menunggu Validasi', needs_verify: !aipCanAdmin(), notes: d.notes || old?.notes || '',
-          data: { participation: d.participation ?? true, nozzle_qty: !AIP.machineMeta.length ? null : code === 'ORING' ? m?.oringQty : code === 'TEFLON' ? m?.teflonQty : null } };
-        const hasTicket = old && (state.amTickets || []).some(t => t.scheduleId === old.id);
-        if (hasTicket && !aipCanAdmin()) throw new Error('Perubahan tiket khusus Admin');
-        await aipUpsertSchedule({ ...rec, ticketApproved: hasTicket });
-        if (hasTicket && old.shift_code !== rec.shift_code) await amRescheduleFromPlanning(rec);
-        await aipAudit(old ? 'UPDATE' : 'CREATE', 'SCHEDULE', rec.id, line(rec), { before: old || null, after: rec });
-        done++; handled.add(d);
-      } catch (err) { errors.push(`${d.machine_name}: ${err.message}`); }
+        const rec = await aipUpsertSchedule({
+          id: aipUid('SCH'), plan_date: d.plan_date, shift_code: d.shift_code,
+          grup: aipShiftToGrup(d.shift_code, d.plan_date), machine_code: d.machine_code, machine_name: d.machine_name,
+          activity_id: d.activity_id, source: AIP.draftSource.includes('AI') ? 'IMAGE_AI' : AIP.draftSource === 'Google Sheets' ? 'GSHEET' : 'EXCEL',
+          status: 'Menunggu Validasi',
+          needs_verify: true, verify_note: d.verify_reason || 'Menunggu validasi Admin',
+          suggested_pic: d.suggested_pic || '', notes: d.notes || '', data: {participation:d.participation, nozzle_qty: aipAct(d.activity_id)?.code === 'ORING' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.oringQty : aipAct(d.activity_id)?.code === 'TEFLON' ? aipMachinesAll().find(m=>m.code===d.machine_code)?.teflonQty : null}
+        });
+        await aipAudit('CREATE', 'SCHEDULE', rec.id, `Jadwal ${rec.machine_name} (${rec.plan_date} ${rec.shift_code})`);
+        saved++; handled.add(d);
+      } catch (err) { skipped++; showToast(err.message, 'error'); }
     }
-    if (aipCanAdmin() && typeof aipRunGenerator === 'function') await aipRunGenerator({ automatic: true });
     AIP.drafts = AIP.drafts.filter(d => d.keep && !handled.has(d));
     renderCurrentView();
-    if (errors.length) alert(errors.slice(0, 10).join('\n'));
-    showToast(`${done} jadwal diterapkan, ${errors.length} gagal.`);
+    showToast(`Tersimpan ${saved} jadwal${skipped ? `, ${skipped} dilewati (belum lengkap/duplikat)` : ''}!`);
   };
 
   window.aipOpenScheduleModalById = (id) => {
@@ -841,7 +734,7 @@
           <div><label class="font-semibold block mb-1">Shift *</label><select id="asShift" class="sap-input px-2.5 py-2">${['S1','S2','S3'].map(sh=>`<option value="${sh}" ${s.shift_code===sh?'selected':''}>${sh} (Grup ${aipShiftToGrup(sh)})</option>`).join('')}</select></div>
         </div>
         <div><label class="font-semibold block mb-1">Mesin (hanya mesin terpilih yang dibuatkan tiket) *</label><select id="asMach" required class="sap-input px-2.5 py-2"><option value="">-- Pilih Mesin --</option>${machs.map(m=>`<option value="${escapeAttr(m.code)}" ${s.machine_code===m.code?'selected':''}>${escapeHtml(m.name)} (${escapeHtml(m.code)})</option>`).join('')}</select></div>
-        <div><label class="font-semibold block mb-1">Kegiatan AM *</label><select id="asAct" required class="sap-input px-2.5 py-2">${aipPlanActs().map(a=>`<option value="${escapeAttr(a.id)}" ${s.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>
+        <div><label class="font-semibold block mb-1">Kegiatan AM *</label><select id="asAct" required class="sap-input px-2.5 py-2">${AIP.activities.filter(a=>a.active).map(a=>`<option value="${escapeAttr(a.id)}" ${s.activity_id===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('')}</select></div>
         <div><label class="font-semibold block mb-1">Keterangan / Instruksi</label><textarea id="asNote" rows="2" class="sap-input p-2">${escapeHtml(s.notes || '')}</textarea></div>
         <div><label class="font-semibold block mb-1">Status</label><select id="asStat" class="sap-input px-2.5 py-2"><option ${s.status==='Menunggu Validasi'?'selected':''}>Menunggu Validasi</option><option ${s.status==='Tervalidasi'?'selected':''}>Tervalidasi</option></select></div>
         <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Simpan Jadwal</button>
@@ -948,13 +841,6 @@
           <label class="flex items-center gap-1.5"><input id="aaFb" type="checkbox" ${a.requireBeforePhoto?'checked':''}/> Wajib Foto Before</label>
           <label class="flex items-center gap-1.5"><input id="aaFa" type="checkbox" ${a.requireAfterPhoto?'checked':''}/> Wajib Foto After</label>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <label>Hari<select id="aaDay" class="sap-input p-2"><option value="">Setiap hari</option>${['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'].map((h,i)=>`<option value="${i}" ${String(a.weekday??'')===String(i)?'selected':''}>${h}</option>`).join('')}</select></label>
-          <label>Minggu ke- (mulai)<select id="aaWeek" class="sap-input p-2">${['',1,2,3,4,5].map(w=>`<option value="${w}" ${String(a.weekOfMonth||'')===String(w)?'selected':''}>${w||'-'}</option>`).join('')}</select></label>
-          <label>Tanggal mulai<input id="aaStart" type="date" value="${a.startDate||''}" class="sap-input p-2"/></label>
-          <label>Shift<select id="aaShift" class="sap-input p-2">${['','S1','S2','S3'].map(x=>`<option value="${x}" ${(a.shift||'')===x?'selected':''}>${x||'Sesuai planning'}</option>`).join('')}</select></label>
-        </div>
-        <div><b>Mesin yang mengikuti</b> (kosong = sesuai planning)<div class="max-h-32 overflow-y-auto grid grid-cols-2 border rounded-lg p-2">${aipMachinesAll().filter(m=>m.activeAm).map(m=>`<label><input type="checkbox" name="aaMach" value="${escapeHtml(m.code)}" ${(a.machines||[]).includes(m.code)?'checked':''}/> ${escapeHtml(m.name)}</label>`).join('')}</div></div>
         <button type="submit" class="w-full py-2.5 btn-brand rounded-lg font-bold">Simpan Kegiatan</button>
       </form>`;
     document.getElementById('actionModal').classList.remove('hidden');
@@ -973,12 +859,7 @@
       active: document.getElementById('aaAct').checked,
       onlyScheduled: document.getElementById('aaSch').checked,
       requireBeforePhoto: document.getElementById('aaFb').checked,
-      requireAfterPhoto: document.getElementById('aaFa').checked,
-      weekday: document.getElementById('aaDay').value,
-      weekOfMonth: document.getElementById('aaWeek').value,
-      startDate: document.getElementById('aaStart').value,
-      shift: document.getElementById('aaShift').value,
-      machines: [...document.querySelectorAll('input[name=aaMach]:checked')].map(x => x.value)
+      requireAfterPhoto: document.getElementById('aaFa').checked
     };
     if (idx >= 0) AIP.activities[idx] = rec; else AIP.activities.push(rec);
     await aipSaveConfig('am_activities', AIP.activities, `Simpan kegiatan ${rec.id}`);
@@ -1105,7 +986,6 @@
     e.preventDefault();
     if (!AIP.machineMeta.length) AIP.machineMeta = aipMachinesAll();
     const rec = {
-      ...(idx >= 0 ? AIP.machineMeta[idx] : {}),
       code: document.getElementById('mmCode').value.trim(),
       name: document.getElementById('mmName').value.trim(),
       jenis: document.getElementById('mmJenis').value.trim().toUpperCase(),
