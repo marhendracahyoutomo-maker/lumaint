@@ -1840,7 +1840,7 @@
     const t = state.amTickets.find(x => x.id === id);
     if (!t) return;
     const allMos = (typeof getMoStatusList === 'function' ? getMoStatusList() : state.users.filter(u => getNormalizedRole(u) === 'MO'))
-      .filter(m => m.idUser !== t.executorName && (m.dutyState !== 'CUTI'));
+      .filter(m => m.idUser !== t.executorName && m.dutyState !== 'CUTI' && (isAdminNS() || (m.grup || '') === t.grup));
 
     allMos.sort((a, b) => ((a.grup || '') === t.grup ? 0 : 1) - ((b.grup || '') === t.grup ? 0 : 1));
     const curAssists = t.assistExecutors || [];
@@ -3611,7 +3611,34 @@
     if (!t || !isAdminNS()) return;
     if (!['UNASSIGNED', 'ASSIGNED'].includes(t.status)) throw new Error('Tiket sudah dikerjakan, tidak diubah');
     const reassign = t.grup !== sch.grup;
-    Object.assign(t, { shiftCode: sch.shift_code, grup: sch.grup }, reassign ? { status: 'UNASSIGNED', executorName: '', executorRole: '', assignedBy: '' } : {});
+    Object.assign(t, { shiftCode: sch.shift_code, grup: sch.grup, suggestedMo: window.aipSuggestMo?.(sch).name || '' }, reassign ? { status: 'UNASSIGNED', executorName: '', executorRole: '', assignedBy: '' } : {});
     await pushAmTicket(t);
   };
+  // Hak akses Role + Grup/Shift + penanggung jawab (Admin: semua)
+  window.amCanSee = function (t) {
+    if (isAdminNS()) return true;
+    const u = state.currentUser; if (!u || !t) return false;
+    const ov = state.rosterOverrides?.[u.idUser] || {};
+    if (![u.grup, ov.status === 'OT' ? ov.otGrup : ''].filter(Boolean).map(g => g.toUpperCase()).includes(String(t.grup || '').toUpperCase())) return false;
+    const role = getNormalizedRole(u);
+    return (role !== 'MO' && role !== 'OPERATOR') || t.executorName === u.idUser || (t.assistExecutors || []).includes(u.idUser);
+  };
+  const scoped = fn => function (...args) {
+    if (isAdminNS()) return fn.apply(this, args);
+    const all = state.amTickets; state.amTickets = all.filter(amCanSee);
+    try { return fn.apply(this, args); } finally { state.amTickets = all; }
+  };
+  renderCurrentView = scoped(renderCurrentView);
+  if (window.amExportCsv) window.amExportCsv = scoped(window.amExportCsv);
+  ['amOpenAssignModal', 'amConfirmAssign', 'amOpenExecuteModal', 'amVerifyTicket', 'amOpenDetailPointsModal', 'amOpenAddHelperModal', 'amConfirmAddHelper'].forEach(name => {
+    const fn = window[name]; if (!fn) return;
+    window[name] = function (...args) {
+      const id = typeof args[0] === 'string' ? args[0] : args[1], t = state.amTickets.find(x => x.id === id);
+      const picked = name === 'amConfirmAssign' ? document.getElementById('amSelExec')?.value.split('|')[0] : '';
+      if ((t && !amCanSee(t)) || (picked && !isAdminNS() && !getCandidatesForGroupRole(t.grup, t.targetRole).some(c => c.idUser === picked))) {
+        args[0]?.preventDefault?.(); return showToast('Di luar grup/shift Anda.', 'error');
+      }
+      return fn.apply(this, args);
+    };
+  });
 })();
