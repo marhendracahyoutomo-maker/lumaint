@@ -71,8 +71,10 @@
       .sp-shell-root { width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; }
       .sp-no-scrollbar::-webkit-scrollbar { display: none; }
       .sp-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      .sp-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+      .sp-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
       @media (max-width: 639px) {
-        .sp-mobile-input { font-size: 16px !important; line-height: 1.35 !important; }
+        .sp-mobile-input { font-size: 12.5px !important; line-height: 1.25 !important; }
       }
     `;
     document.head.appendChild(st);
@@ -103,7 +105,7 @@
   ];
 
   const DEFAULT_SP_CONFIG = {
-    masterCsvUrl: '',
+    masterCsvUrl: 'https://docs.google.com/spreadsheets/d/13FA33x3ZTSSX9TifwakloaKgks4LXOlUVZywsarKm6o/edit?usp=drive_web',
     supervisorCsvUrl: '',
     gasBackendUrl: '',
     lastMasterSync: '',
@@ -189,7 +191,10 @@
   window.SP = {
     master: (safeGet(SP_KEYS.MASTER, DEFAULT_MASTER_PARTS) || []).map(normalizePartRow),
     history: safeGet(SP_KEYS.HISTORY, []),
-    config: { ...DEFAULT_SP_CONFIG, ...(safeGet(SP_KEYS.CONFIG, {}) || {}) },
+    config: (() => {
+      const saved = safeGet(SP_KEYS.CONFIG, {}) || {};
+      return { ...DEFAULT_SP_CONFIG, ...saved, masterCsvUrl: saved.masterCsvUrl || DEFAULT_SP_CONFIG.masterCsvUrl };
+    })(),
     supervisors: { ...buildDefaultSupervisorMap(), ...(safeGet(SP_KEYS.SUPERVISORS, {}) || {}) },
     cart: safeGet(SP_KEYS.CART, []),
     chat: safeGet(SP_KEYS.CHAT, [
@@ -1359,7 +1364,7 @@
   };
 
   // =========================================================================
-  // 6. KOMPONEN UI & LAYOUT RESPONSIF HP + DESKTOP (100% FIT LAYAR HP)
+  // 6. KOMPONEN UI & LAYOUT COMPACT ENTERPRISE (SAP FIORI HIGH-DENSITY)
   // =========================================================================
   function getSpNavMenus() {
     return SP_SUBMENUS_META.filter(m => canSpMenu(m.id));
@@ -1371,34 +1376,34 @@
     const dupWarn = isAdminNS() && (SP.config.duplicateMids || []).length > 0;
 
     return `
-      <div class="sp-shell-root space-y-3 pb-16 lg:pb-4">
-        <!-- Navigasi Sub-Menu Sparepart: Grid 2 Kolom Rapi di HP, Baris Fleksibel di Desktop -->
-        <div class="sap-card rounded-xl p-2 space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 min-w-0">
+      <div class="sp-shell-root space-y-2 pb-14 lg:pb-3">
+        <!-- Compact Single-Strip Segmented Tab Bar (Hemat Ruang Vertikal di HP) -->
+        <div class="sap-card rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1 overflow-x-auto sp-no-scrollbar min-w-0 flex-1">
             ${menus.map(m => {
               const isAct = activeView === m.id;
               const customLbl = state.menuCms?.subMenus?.[m.id]?.label || m.label;
               const isCat = m.id === 'sp_catalog';
               return `
                 <button type="button" onclick="navigateTo('${m.id}')"
-                  class="min-w-0 px-2.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center sm:justify-start gap-1.5 transition ${isAct ? 'sap-shell text-white shadow-sm' : 'bg-[#F8FAFC] sm:bg-transparent text-[#354A5F] hover:bg-[#F3F5F7] border sm:border-0 border-[#E5E9EF]'}">
-                  ${svgIcon(m.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
-                  <span class="truncate">${escapeHtml(customLbl)}</span>
-                  ${isCat ? `<span id="spNavCartBadge" class="${cartCount > 0 ? '' : 'hidden'} px-1.5 py-0.5 rounded-full bg-[#E9730C] text-white text-[10px] font-extrabold tabular-nums shrink-0">${cartCount}</span>` : ''}
+                  class="px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap flex items-center gap-1 transition shrink-0 ${isAct ? 'sap-shell text-white shadow-sm' : 'text-[#354A5F] hover:bg-[#F3F5F7]'}">
+                  ${svgIcon(m.icon, 'w-3.5 h-3.5 shrink-0')}
+                  <span>${escapeHtml(customLbl)}</span>
+                  ${isCat ? `<span id="spNavCartBadge" class="${cartCount > 0 ? '' : 'hidden'} px-1.5 py-0.2 rounded-full bg-[#E9730C] text-white text-[9px] font-extrabold tabular-nums leading-tight">${cartCount}</span>` : ''}
                 </button>
               `;
             }).join('')}
           </div>
-          <div class="flex items-center justify-between sm:justify-end gap-2 px-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-[#F0F2F5]">
-            <span class="text-[11px] text-[#6A6D70]">Database Aktif: <strong class="text-brand tabular-nums">${getActiveParts().length} MID</strong></span>
-            ${SP.config.masterCsvUrl ? `<button type="button" onclick="spSyncMasterFromGSheet(false)" title="Perbarui dari Google Sheets" class="px-2.5 py-1 rounded-lg bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] text-[11px] font-bold shrink-0">↻ Sync GSheet</button>` : ''}
+          <div class="flex items-center gap-1.5 shrink-0 pl-1 border-l border-[#E5E9EF]">
+            <span class="text-[10px] text-[#6A6D70] whitespace-nowrap"><strong class="text-brand tabular-nums">${getActiveParts().length}</strong> MID</span>
+            ${SP.config.masterCsvUrl ? `<button type="button" onclick="spSyncMasterFromGSheet(false)" title="Sync Google Sheets" class="px-2 py-1 rounded bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] text-[10px] font-bold shrink-0">↻</button>` : ''}
           </div>
         </div>
 
         ${dupWarn ? `
-          <div class="bg-[#FDECEC] border border-[#F5B7B7] rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#BB0000]">
-            <div class="min-w-0 break-words"><strong>⚠ Peringatan Duplikat Kode MID (Admin):</strong> Ditemukan kode MID ganda: <code class="font-mono font-bold">${escapeHtml(SP.config.duplicateMids.join(', '))}</code>.</div>
-            <button type="button" onclick="SP.ui.adminSubTab='master'; navigateTo('sp_admin');" class="px-3 py-1.5 rounded-lg bg-[#BB0000] text-white text-[11px] font-bold shrink-0 self-start sm:self-auto">Cek Master</button>
+          <div class="bg-[#FDECEC] border border-[#F5B7B7] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#BB0000]">
+            <div class="min-w-0 truncate"><strong>⚠ Duplikat MID:</strong> <code class="font-mono font-bold">${escapeHtml(SP.config.duplicateMids.join(', '))}</code></div>
+            <button type="button" onclick="SP.ui.adminSubTab='master'; navigateTo('sp_admin');" class="px-2 py-0.5 rounded bg-[#BB0000] text-white text-[10px] font-bold shrink-0">Cek</button>
           </div>
         ` : ''}
 
@@ -1407,7 +1412,7 @@
     `;
   }
 
-  function renderPartPhotoHtml(part, cls = 'w-full h-36') {
+  function renderPartPhotoHtml(part, cls = 'w-11 h-11') {
     const src = part.photoUrl ? part.photoUrl : makeSpPlaceholderSvg(part.mid, part.partName);
     return `
       <img src="${escapeAttr(src)}"
@@ -1415,47 +1420,47 @@
         loading="lazy"
         onerror="spFallbackImg(this, '${escapeAttr(part.mid)}', '${escapeAttr(part.partName)}')"
         onclick="viewPhotoLightbox(this.src, 'MID ${escapeAttr(part.mid)} — ${escapeAttr(part.partName)}')"
-        class="${cls} object-cover rounded-lg border border-[#DDE2E7] bg-[#F8FAFC] cursor-zoom-in shrink-0" />
+        class="${cls} object-cover rounded-md border border-[#DDE2E7] bg-[#F8FAFC] cursor-zoom-in shrink-0" />
     `;
   }
 
-  // Halaman Launcher Sparepart (sp_menu)
+  // Halaman Launcher Sparepart (sp_menu) — Compact KPI Strip + 2-Column Grid di HP
   function viewSpLauncher() {
     const menus = getSpNavMenus();
     const myHist = getVisibleHistoryForCurrentUser();
     const failedWa = myHist.filter(r => r.waStatus === 'GAGAL').length;
 
     return wrapSparepartShell('sp_menu', `
-      <div class="space-y-3">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-          <div class="sap-card rounded-xl p-3 min-w-0">
-            <div class="text-[11px] text-[#6A6D70] font-semibold truncate">Part Standar Aktif</div>
-            <div class="text-xl sm:text-2xl font-extrabold text-brand tabular-nums mt-0.5">${getActiveParts().length}</div>
+      <div class="space-y-2.5">
+        <div class="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+          <div class="sap-card rounded-lg px-2.5 py-2 min-w-0">
+            <div class="text-[10px] text-[#6A6D70] font-semibold truncate">MID Aktif</div>
+            <div class="text-base sm:text-xl font-extrabold text-brand tabular-nums leading-tight mt-0.5">${getActiveParts().length}</div>
           </div>
-          <div class="sap-card rounded-xl p-3 min-w-0">
-            <div class="text-[11px] text-[#6A6D70] font-semibold truncate">Part Dipilih</div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#E9730C] tabular-nums mt-0.5">${SP.cart.length}</div>
+          <div class="sap-card rounded-lg px-2.5 py-2 min-w-0">
+            <div class="text-[10px] text-[#6A6D70] font-semibold truncate">Dipilih</div>
+            <div class="text-base sm:text-xl font-extrabold text-[#E9730C] tabular-nums leading-tight mt-0.5">${SP.cart.length}</div>
           </div>
-          <div class="sap-card rounded-xl p-3 min-w-0">
-            <div class="text-[11px] text-[#6A6D70] font-semibold truncate">Riwayat Permintaan</div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#107E3E] tabular-nums mt-0.5">${myHist.length}</div>
+          <div class="sap-card rounded-lg px-2.5 py-2 min-w-0">
+            <div class="text-[10px] text-[#6A6D70] font-semibold truncate">History</div>
+            <div class="text-base sm:text-xl font-extrabold text-[#107E3E] tabular-nums leading-tight mt-0.5">${myHist.length}</div>
           </div>
-          <div class="sap-card rounded-xl p-3 min-w-0">
-            <div class="text-[11px] text-[#6A6D70] font-semibold truncate">WA Perlu Retry</div>
-            <div class="text-xl sm:text-2xl font-extrabold ${failedWa > 0 ? 'text-[#BB0000]' : 'text-[#354A5F]'} tabular-nums mt-0.5">${failedWa}</div>
+          <div class="sap-card rounded-lg px-2.5 py-2 min-w-0">
+            <div class="text-[10px] text-[#6A6D70] font-semibold truncate">WA Retry</div>
+            <div class="text-base sm:text-xl font-extrabold ${failedWa > 0 ? 'text-[#BB0000]' : 'text-[#354A5F]'} tabular-nums leading-tight mt-0.5">${failedWa}</div>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
           ${menus.map(m => {
             const lbl = state.menuCms?.subMenus?.[m.id]?.label || m.label;
             const dsc = state.menuCms?.subMenus?.[m.id]?.desc || m.desc;
             return `
-              <button type="button" onclick="navigateTo('${m.id}')" class="sap-card rounded-xl p-3.5 text-left flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2.5 hover:border-[#0A6ED1] active:scale-[0.98] transition min-w-0">
-                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${m.tint} flex items-center justify-center shrink-0">${svgIcon(m.icon, 'w-5 h-5')}</div>
-                <div class="min-w-0 flex-1">
-                  <div class="font-bold text-xs text-[#22262A] break-words">${escapeHtml(lbl)}</div>
-                  <div class="text-[11px] text-[#6A6D70] leading-snug mt-0.5 break-words">${escapeHtml(dsc)}</div>
+              <button type="button" onclick="navigateTo('${m.id}')" class="sap-card rounded-xl p-2.5 sm:p-3.5 text-left flex flex-col gap-1.5 hover:border-[#0A6ED1] active:scale-[0.98] transition min-w-0">
+                <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${m.tint} flex items-center justify-center shrink-0">${svgIcon(m.icon, 'w-4 h-4 sm:w-5 sm:h-5')}</div>
+                <div class="min-w-0">
+                  <div class="font-bold text-[11px] sm:text-xs text-[#22262A] leading-tight sp-clamp-1">${escapeHtml(lbl)}</div>
+                  <div class="text-[10px] sm:text-[11px] text-[#6A6D70] leading-tight mt-0.5 sp-clamp-2">${escapeHtml(dsc)}</div>
                 </div>
               </button>
             `;
@@ -1465,14 +1470,14 @@
     `);
   }
 
-  // SUB-MENU 1: AI SPAREPART (CHATBOT + KARTU SPAREPART GROUNDED)
+  // SUB-MENU 1: AI SPAREPART (COMPACT CHAT + DENSE PART CARDS)
   function renderAiChatMessagesInnerHtml() {
     const activeMap = new Map(getActiveParts().map(p => [String(p.mid), p]));
     return SP.chat.map(msg => {
       if (msg.role === 'user') {
         return `
           <div class="flex justify-end">
-            <div class="max-w-[88%] sm:max-w-md btn-brand text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs shadow-sm break-words">
+            <div class="max-w-[85%] sm:max-w-md btn-brand text-white rounded-xl rounded-tr-xs px-2.5 py-1.5 text-[11.5px] leading-snug shadow-sm break-words">
               ${escapeHtml(msg.text)}
             </div>
           </div>
@@ -1481,29 +1486,27 @@
       const resolvedCards = (msg.cards || []).map(mid => activeMap.get(String(mid))).filter(Boolean);
       return `
         <div class="flex justify-start min-w-0">
-          <div class="w-full min-w-0 space-y-2.5">
-            <div class="inline-block max-w-full rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs border break-words ${msg.notFound ? 'bg-[#FEF3E8] border-[#FAD4B4] text-[#B45309] font-bold' : 'bg-white border-[#DDE2E7] text-[#22262A] shadow-sm'}">
+          <div class="w-full min-w-0 space-y-1.5">
+            <div class="inline-block max-w-full rounded-xl rounded-tl-xs px-2.5 py-1.5 text-[11.5px] leading-snug border break-words ${msg.notFound ? 'bg-[#FEF3E8] border-[#FAD4B4] text-[#B45309] font-bold' : 'bg-white border-[#DDE2E7] text-[#22262A]'}">
               ${escapeHtml(msg.text)}
             </div>
             ${resolvedCards.length ? `
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2">
                 ${resolvedCards.map(p => `
-                  <div class="sap-card rounded-xl p-2.5 flex flex-col justify-between gap-2 bg-white min-w-0">
-                    <div class="flex sm:flex-col gap-2.5 sm:gap-2 min-w-0">
-                      ${renderPartPhotoHtml(p, 'w-20 h-20 sm:w-full sm:h-32')}
-                      <div class="min-w-0 flex-1">
-                        <div class="flex items-center justify-between gap-1 flex-wrap">
-                          <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-mono font-extrabold text-[11px]">MID: ${escapeHtml(p.mid)}</span>
-                        </div>
-                        <div class="font-bold text-xs text-[#22262A] mt-1 leading-snug break-words">${escapeHtml(p.partName)}</div>
-                        <div class="text-[11px] text-[#6A6D70] leading-snug mt-0.5 break-words">${escapeHtml(p.description)}</div>
-                        <div class="text-[10px] font-bold text-[#354A5F] bg-[#F3F5F7] rounded px-2 py-0.5 mt-1 break-words">Mesin: ${escapeHtml(p.machine)}</div>
+                  <div class="sap-card rounded-lg p-2 flex items-center gap-2 bg-white min-w-0">
+                    ${renderPartPhotoHtml(p, 'w-11 h-11 sm:w-12 sm:h-12')}
+                    <div class="min-w-0 flex-1 leading-tight">
+                      <div class="flex items-center gap-1 flex-wrap">
+                        <span class="px-1.5 py-0.5 rounded bg-[#EBF4FD] text-brand font-mono font-extrabold text-[10px]">${escapeHtml(p.mid)}</span>
+                        <span class="text-[9.5px] font-semibold text-[#556B82] bg-[#F3F5F7] px-1.5 py-0.5 rounded truncate max-w-[125px]">${escapeHtml(p.machine)}</span>
                       </div>
+                      <div class="font-bold text-[11.5px] text-[#22262A] mt-0.5 sp-clamp-1" title="${escapeAttr(p.partName)}">${escapeHtml(p.partName)}</div>
+                      <div class="text-[10.5px] text-[#6A6D70] sp-clamp-1">${escapeHtml(p.description)}</div>
                     </div>
                     ${canSpAction('sp_act_request') ? `
                       <button type="button" onclick="spPickFromAiToRequest('${escapeAttr(p.mid)}')"
-                        class="w-full py-2 rounded-lg border border-[#0A6ED1] text-brand hover:bg-[#EBF4FD] text-[11px] font-bold transition">
-                        + Pilih ke Form Permintaan
+                        class="px-2 py-1.5 rounded-md btn-brand text-[10.5px] font-bold shrink-0">
+                        + Pilih
                       </button>
                     ` : ''}
                   </div>
@@ -1518,51 +1521,50 @@
 
   function viewSpAiAssistant() {
     const samplePrompts = [
-      'Sparepart mesin In List apa saja?',
-      'Sparepart standar mesin 3M apa saja?',
-      'MID rotary valve APL-4S',
-      'Standard parts for APK?'
+      'Part mesin 3M?',
+      'MID rotary APL-4S',
+      'Part standar APK?',
+      'Part mesin In List?'
     ];
 
     return wrapSparepartShell('sp_ai', `
       <div class="sap-card rounded-xl overflow-hidden flex flex-col w-full max-w-full min-w-0">
-        <div class="px-3.5 py-3 bg-[#F8FAFC] border-b flex items-center justify-between gap-2 min-w-0">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-9 h-9 rounded-xl bg-[#E8F7FA] text-[#007799] flex items-center justify-center shrink-0">${svgIcon('bot', 'w-5 h-5')}</div>
-            <div class="min-w-0">
-              <div class="font-bold text-xs text-[#22262A] truncate">AI Sparepart — STD PT Jepang</div>
-              <div class="text-[11px] text-[#6A6D70] truncate">Database resmi (${getActiveParts().length} MID aktif) • ID / EN</div>
+        <div class="px-3 py-2 bg-[#F8FAFC] border-b flex items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-7 h-7 rounded-lg bg-[#E8F7FA] text-[#007799] flex items-center justify-center shrink-0">${svgIcon('bot', 'w-4 h-4')}</div>
+            <div class="min-w-0 leading-tight">
+              <div class="font-bold text-xs text-[#22262A] truncate">AI Sparepart STD PT Jepang</div>
+              <div class="text-[10px] text-[#6A6D70] truncate">Database resmi (${getActiveParts().length} MID) • ID / EN</div>
             </div>
           </div>
-          <button type="button" onclick="spClearChat()" class="px-2.5 py-1.5 rounded-lg border bg-white text-[11px] font-semibold text-[#6A6D70] hover:text-[#BB0000] shrink-0">Reset</button>
+          <button type="button" onclick="spClearChat()" class="px-2 py-1 rounded border bg-white text-[10px] font-semibold text-[#6A6D70] hover:text-[#BB0000] shrink-0">Reset</button>
         </div>
 
-        <!-- Contoh Pertanyaan: Wrap rapi di HP supaya tidak pernah memaksa lebar layar -->
-        <div class="px-3.5 py-2 bg-[#F3F5F7] border-b flex flex-wrap items-center gap-1.5 min-w-0">
-          <span class="text-[10px] font-bold uppercase text-[#556B82]">Contoh:</span>
+        <div class="px-2.5 py-1.5 bg-[#F3F5F7] border-b flex items-center gap-1 overflow-x-auto sp-no-scrollbar min-w-0">
+          <span class="text-[9.5px] font-bold uppercase text-[#556B82] shrink-0">Cepat:</span>
           ${samplePrompts.map(q => `
             <button type="button" onclick="spAskAi(null, '${escapeAttr(q)}')"
-              class="px-2.5 py-1 rounded-full bg-white border border-[#DDE2E7] hover:border-[#0A6ED1] text-[11px] font-medium text-[#354A5F] text-left break-words">
+              class="px-2 py-0.5 rounded-full bg-white border border-[#DDE2E7] hover:border-[#0A6ED1] text-[10.5px] font-medium text-[#354A5F] whitespace-nowrap shrink-0">
               ${escapeHtml(q)}
             </button>
           `).join('')}
         </div>
 
-        <div id="spChatScrollBox" class="p-3 sm:p-4 space-y-3.5 overflow-y-auto max-h-[55vh] min-h-[280px] bg-[#FAFBFC] w-full min-w-0">
+        <div id="spChatScrollBox" class="p-2.5 sm:p-3.5 space-y-2.5 overflow-y-auto max-h-[58vh] min-h-[260px] bg-[#FAFBFC] w-full min-w-0">
           ${renderAiChatMessagesInnerHtml()}
         </div>
 
-        <form onsubmit="spAskAi(event)" class="p-2.5 sm:p-3 bg-white border-t flex gap-2 min-w-0">
+        <form onsubmit="spAskAi(event)" class="p-2 bg-white border-t flex gap-1.5 min-w-0">
           <input id="spAiInput" type="text" autocomplete="off"
-            placeholder="Tanya MID, nama part, atau mesin..."
-            class="sap-input sp-mobile-input px-3 py-2 text-xs flex-1 min-w-0" />
-          <button type="submit" class="px-3.5 sm:px-4 py-2 rounded-xl btn-brand text-xs font-bold shrink-0 shadow">Tanya AI</button>
+            placeholder="Ketik MID, nama part, atau mesin..."
+            class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs flex-1 min-w-0" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg btn-brand text-[11px] font-bold shrink-0">Tanya</button>
         </form>
       </div>
     `);
   }
 
-  // SUB-MENU 2: PENCARIAN & PERMINTAAN SPAREPART (LIVE FILTER TANPA KEHILANGAN FOKUS INPUT!)
+  // SUB-MENU 2: PENCARIAN & PERMINTAAN SPAREPART (HIGH-DENSITY COMPACT LIST: 6–8 PART TERLIHAT SEKALIGUS DI HP!)
   function getFilteredCatalogParts() {
     const active = getActiveParts();
     const q = (SP.ui.searchQuery || '').toLowerCase().trim();
@@ -1585,36 +1587,44 @@
 
     if (filtered.length === 0) {
       return `
-        <div class="sap-card rounded-xl p-6 sm:p-8 text-center text-xs text-[#6A6D70] font-semibold">
+        <div class="sap-card rounded-lg p-5 text-center text-xs text-[#6A6D70] font-semibold">
           Sparepart tidak ditemukan dalam database Sparepart STD PT Jepang.
         </div>
       `;
     }
 
+    // Mode Kartu Compact: Horizontal rapat di HP (foto 44x44 di kiri, info 2 baris padat di tengah, tombol Pilih langsung di kanan!)
     if (SP.ui.viewMode === 'CARD') {
       return `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-          ${filtered.slice(0, 60).map(p => {
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
+          ${filtered.slice(0, 80).map(p => {
             const pickedQty = inCartMap.get(String(p.mid)) || 0;
             return `
-              <div class="sap-card rounded-xl p-3 flex flex-col justify-between gap-2.5 min-w-0 ${pickedQty > 0 ? 'border-2 border-[#0A6ED1] bg-[#F8FBFF]' : 'bg-white'}">
-                <div class="flex gap-2.5 sm:gap-3 items-start min-w-0">
-                  ${renderPartPhotoHtml(p, 'w-20 h-20 sm:w-24 sm:h-24')}
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <div class="flex items-center justify-between gap-1 flex-wrap">
-                      <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-mono font-extrabold text-[11px]">MID: ${escapeHtml(p.mid)}</span>
-                      ${pickedQty > 0 ? `<span class="px-2 py-0.5 rounded-full bg-[#107E3E] text-white text-[10px] font-bold">Dipilih: ${pickedQty}</span>` : ''}
-                    </div>
-                    <div class="font-bold text-xs text-[#22262A] leading-snug break-words">${escapeHtml(p.partName)}</div>
-                    <div class="text-[11px] text-[#6A6D70] leading-snug break-words">${escapeHtml(p.description)}</div>
-                    <div class="text-[10px] font-bold text-[#354A5F] bg-[#F3F5F7] px-2 py-0.5 rounded break-words">Mesin: ${escapeHtml(p.machine)}</div>
+              <div class="sap-card rounded-lg px-2.5 py-2 flex items-center gap-2.5 min-w-0 ${pickedQty > 0 ? 'border-[#0A6ED1] bg-[#F5FAFF]' : 'bg-white'}">
+                ${renderPartPhotoHtml(p, 'w-11 h-11 sm:w-14 sm:h-14')}
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="flex items-center gap-1 flex-wrap">
+                    <span class="px-1.5 py-0.5 rounded bg-[#EBF4FD] text-brand font-mono font-extrabold text-[10px]">MID ${escapeHtml(p.mid)}</span>
+                    <span class="text-[9.5px] font-semibold text-[#354A5F] bg-[#F3F5F7] px-1.5 py-0.5 rounded truncate max-w-[130px]">${escapeHtml(p.machine)}</span>
                   </div>
+                  <div class="font-bold text-[12px] text-[#22262A] mt-0.5 sp-clamp-1" title="${escapeAttr(p.partName)}">${escapeHtml(p.partName)}</div>
+                  <div class="text-[10.5px] text-[#6A6D70] sp-clamp-1">${escapeHtml(p.description)}</div>
                 </div>
                 ${canSpAction('sp_act_request') ? `
-                  <button type="button" onclick="spAddToCart('${escapeAttr(p.mid)}')"
-                    class="w-full py-2 rounded-lg ${pickedQty > 0 ? 'bg-[#EBF4FD] text-brand border border-[#0A6ED1]' : 'btn-brand'} text-xs font-bold active:scale-95 transition">
-                    ${pickedQty > 0 ? `+ Tambah Pilihan (${pickedQty})` : '+ Pilih Part'}
-                  </button>
+                  <div class="shrink-0 flex flex-col items-end gap-1">
+                    ${pickedQty > 0 ? `
+                      <div class="flex items-center gap-0.5">
+                        <button type="button" onclick="spStepCartQty('${escapeAttr(p.mid)}', -1)" class="w-6 h-6 rounded border bg-white text-xs font-extrabold flex items-center justify-center">-</button>
+                        <span class="min-w-[22px] text-center font-extrabold text-[11px] text-brand tabular-nums">${pickedQty}</span>
+                        <button type="button" onclick="spStepCartQty('${escapeAttr(p.mid)}', 1)" class="w-6 h-6 rounded btn-brand text-xs font-extrabold flex items-center justify-center">+</button>
+                      </div>
+                    ` : `
+                      <button type="button" onclick="spAddToCart('${escapeAttr(p.mid)}')"
+                        class="px-2.5 py-1.5 rounded-md btn-brand text-[11px] font-bold active:scale-95 transition whitespace-nowrap">
+                        + Pilih
+                      </button>
+                    `}
+                  </div>
                 ` : ''}
               </div>
             `;
@@ -1623,24 +1633,25 @@
       `;
     }
 
-    // Mode Tabel: Di HP otomatis tampil sebagai baris ringkas anti-berantakan, di Tablet/PC tampil tabel penuh
+    // Mode Tabel Ultra-Padat (Ultra-Compact List di HP & Tabel Standar di Desktop)
     return `
-      <div class="sap-card rounded-xl overflow-hidden min-w-0">
-        <!-- Tampilan Daftar Baris Ringkas untuk Layar HP -->
-        <div class="sm:hidden divide-y">
-          ${filtered.slice(0, 80).map(p => {
+      <div class="sap-card rounded-lg overflow-hidden min-w-0">
+        <div class="sm:hidden divide-y divide-[#ECEFF3]">
+          ${filtered.slice(0, 100).map(p => {
             const pickedQty = inCartMap.get(String(p.mid)) || 0;
             return `
-              <div class="p-3 flex items-center gap-2.5 min-w-0 ${pickedQty > 0 ? 'bg-[#F8FBFF]' : 'bg-white'}">
-                ${renderPartPhotoHtml(p, 'w-14 h-14')}
-                <div class="min-w-0 flex-1">
-                  <div class="font-mono font-extrabold text-[11px] text-brand">MID: ${escapeHtml(p.mid)}</div>
-                  <div class="font-bold text-xs text-[#22262A] break-words leading-tight">${escapeHtml(p.partName)}</div>
-                  <div class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(p.machine)}</div>
+              <div class="px-2.5 py-1.5 flex items-center gap-2 min-w-0 ${pickedQty > 0 ? 'bg-[#F5FAFF]' : 'bg-white'}">
+                ${renderPartPhotoHtml(p, 'w-9 h-9')}
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="flex items-center gap-1">
+                    <span class="font-mono font-extrabold text-[10px] text-brand">${escapeHtml(p.mid)}</span>
+                    <span class="text-[9.5px] text-[#6A6D70] truncate">• ${escapeHtml(p.machine)}</span>
+                  </div>
+                  <div class="font-bold text-[11.5px] text-[#22262A] sp-clamp-1">${escapeHtml(p.partName)}</div>
                 </div>
                 ${canSpAction('sp_act_request') ? `
                   <button type="button" onclick="spAddToCart('${escapeAttr(p.mid)}')"
-                    class="px-2.5 py-2 rounded-lg ${pickedQty > 0 ? 'bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]' : 'btn-brand'} text-[11px] font-bold shrink-0">
+                    class="px-2 py-1 rounded ${pickedQty > 0 ? 'bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]' : 'btn-brand'} text-[10.5px] font-bold shrink-0">
                     ${pickedQty > 0 ? `${pickedQty} +` : '+ Pilih'}
                   </button>
                 ` : ''}
@@ -1649,25 +1660,24 @@
           }).join('')}
         </div>
 
-        <!-- Tabel Penuh untuk Layar Tablet & Desktop -->
         <div class="hidden sm:block overflow-x-auto w-full">
           <table class="w-full text-left text-xs border-collapse">
-            <thead class="bg-[#F5F6F7] border-b text-[11px] uppercase text-[#556B82]">
-              <tr><th class="p-2.5">Foto</th><th class="p-2.5">Kode MID</th><th class="p-2.5">Nama &amp; Deskripsi</th><th class="p-2.5">Mesin</th><th class="p-2.5 text-right">Aksi</th></tr>
+            <thead class="bg-[#F5F6F7] border-b text-[10.5px] uppercase text-[#556B82]">
+              <tr><th class="py-2 px-2.5">Foto</th><th class="py-2 px-2.5">MID</th><th class="py-2 px-2.5">Nama &amp; Deskripsi</th><th class="py-2 px-2.5">Mesin</th><th class="py-2 px-2.5 text-right">Aksi</th></tr>
             </thead>
             <tbody class="divide-y">
-              ${filtered.slice(0, 100).map(p => {
+              ${filtered.slice(0, 120).map(p => {
                 const pickedQty = inCartMap.get(String(p.mid)) || 0;
                 return `
                   <tr class="hover:bg-[#F8FAFC]">
-                    <td class="p-2">${renderPartPhotoHtml(p, 'w-12 h-12')}</td>
-                    <td class="p-2.5 font-mono font-bold text-brand whitespace-nowrap">${escapeHtml(p.mid)}</td>
-                    <td class="p-2.5 min-w-0"><div class="font-bold text-[#22262A] break-words">${escapeHtml(p.partName)}</div><div class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(p.description)}</div></td>
-                    <td class="p-2.5 text-[11px] font-semibold break-words max-w-[180px]">${escapeHtml(p.machine)}</td>
-                    <td class="p-2.5 text-right whitespace-nowrap">
+                    <td class="py-1.5 px-2.5">${renderPartPhotoHtml(p, 'w-10 h-10')}</td>
+                    <td class="py-1.5 px-2.5 font-mono font-bold text-brand whitespace-nowrap">${escapeHtml(p.mid)}</td>
+                    <td class="py-1.5 px-2.5 min-w-0"><div class="font-bold text-[#22262A] leading-tight">${escapeHtml(p.partName)}</div><div class="text-[11px] text-[#6A6D70] leading-tight">${escapeHtml(p.description)}</div></td>
+                    <td class="py-1.5 px-2.5 text-[11px] font-semibold max-w-[180px] truncate">${escapeHtml(p.machine)}</td>
+                    <td class="py-1.5 px-2.5 text-right whitespace-nowrap">
                       ${canSpAction('sp_act_request') ? `
-                        <button type="button" onclick="spAddToCart('${escapeAttr(p.mid)}')" class="px-3 py-1.5 rounded-lg ${pickedQty > 0 ? 'bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]' : 'btn-brand'} text-[11px] font-bold">
-                          ${pickedQty > 0 ? `Dipilih (${pickedQty}) +` : 'Pilih Part'}
+                        <button type="button" onclick="spAddToCart('${escapeAttr(p.mid)}')" class="px-2.5 py-1 rounded-md ${pickedQty > 0 ? 'bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]' : 'btn-brand'} text-[11px] font-bold">
+                          ${pickedQty > 0 ? `Dipilih (${pickedQty}) +` : '+ Pilih'}
                         </button>
                       ` : '-'}
                     </td>
@@ -1685,35 +1695,35 @@
     const sup = getSupervisorForUser(state.currentUser);
     const totalQty = SP.cart.reduce((a, b) => a + (Number(b.qty) || 1), 0);
     return `
-      <div class="px-4 py-3 sap-shell text-white flex items-center justify-between gap-2">
+      <div class="px-3 py-2 sap-shell text-white flex items-center justify-between gap-2">
         <span class="font-bold text-xs truncate">Form Permintaan Sparepart</span>
-        <span class="px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-bold tabular-nums shrink-0">${SP.cart.length} Item (${totalQty})</span>
+        <span class="px-2 py-0.5 rounded-full bg-white/15 text-[10.5px] font-bold tabular-nums shrink-0">${SP.cart.length} Item (${totalQty})</span>
       </div>
-      <form onsubmit="spOpenConfirmSummary(event)" class="p-3.5 sm:p-4 space-y-3 text-xs">
-        <div class="bg-[#F8FAFC] border rounded-lg p-2.5 text-[11px] space-y-0.5 min-w-0">
-          <div class="break-words">Pemohon: <strong>${escapeHtml(state.currentUser.idUser)}</strong> (${escapeHtml(state.currentUser.grup)})</div>
-          <div class="break-words">Atasan Tujuan WA: <strong class="text-brand">${escapeHtml(sup.supervisorName)}</strong></div>
+      <form onsubmit="spOpenConfirmSummary(event)" class="p-3 space-y-2.5 text-xs">
+        <div class="bg-[#F8FAFC] border rounded-lg px-2.5 py-1.5 text-[10.5px] flex flex-wrap justify-between gap-x-2 gap-y-0.5 min-w-0">
+          <span class="truncate">Pemohon: <strong>${escapeHtml(state.currentUser.idUser)}</strong> (${escapeHtml(state.currentUser.grup)})</span>
+          <span class="truncate">Atasan WA: <strong class="text-brand">${escapeHtml(sup.supervisorName)}</strong></span>
         </div>
 
         ${SP.cart.length === 0 ? `
-          <div class="border-2 border-dashed border-[#DDE2E7] rounded-xl p-5 text-center text-[#6A6D70] text-[11px]">
-            Belum ada sparepart dipilih. Ketuk tombol <strong>+ Pilih Part</strong> pada daftar sparepart.
+          <div class="border border-dashed border-[#DDE2E7] rounded-lg p-3.5 text-center text-[#6A6D70] text-[11px]">
+            Ketuk <strong>+ Pilih</strong> pada sparepart di daftar untuk mengajukan permintaan.
           </div>
         ` : `
-          <div class="divide-y border rounded-xl max-h-64 overflow-y-auto bg-white">
+          <div class="divide-y border rounded-lg max-h-52 overflow-y-auto bg-white">
             ${SP.cart.map(it => `
-              <div class="p-2.5 flex items-center justify-between gap-2 min-w-0">
-                <div class="min-w-0 flex-1">
-                  <div class="font-mono font-bold text-brand text-[10px]">MID: ${escapeHtml(it.mid)}</div>
-                  <div class="font-bold text-[#22262A] break-words text-[11px] leading-tight">${escapeHtml(it.partName)}</div>
+              <div class="px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="font-mono font-bold text-brand text-[10px]">${escapeHtml(it.mid)}</div>
+                  <div class="font-bold text-[#22262A] sp-clamp-1 text-[11px]">${escapeHtml(it.partName)}</div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', -1)" class="w-7 h-7 rounded-lg border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">-</button>
+                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', -1)" class="w-6 h-6 rounded border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">-</button>
                   <input type="number" min="1" max="9999" value="${it.qty}"
                     onchange="spUpdateCartQty('${escapeAttr(it.mid)}', this.value)"
-                    class="sap-input sp-mobile-input w-12 px-1 py-1 text-center font-bold tabular-nums text-xs" />
-                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', 1)" class="w-7 h-7 rounded-lg border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">+</button>
-                  <button type="button" onclick="spRemoveFromCart('${escapeAttr(it.mid)}')" class="text-[#BB0000] font-bold px-1.5 py-1 hover:bg-[#FDECEC] rounded ml-0.5">✕</button>
+                    class="sap-input sp-mobile-input w-10 px-1 py-0.5 text-center font-bold tabular-nums text-[11px]" />
+                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', 1)" class="w-6 h-6 rounded border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">+</button>
+                  <button type="button" onclick="spRemoveFromCart('${escapeAttr(it.mid)}')" class="text-[#BB0000] font-bold px-1 py-0.5 hover:bg-[#FDECEC] rounded">✕</button>
                 </div>
               </div>
             `).join('')}
@@ -1721,16 +1731,16 @@
         `}
 
         <div>
-          <label class="block font-bold text-[#354A5F] mb-1">Alasan / Keperluan Permintaan Sparepart *</label>
-          <textarea id="spReqReasonInput" required rows="3"
+          <label class="block font-bold text-[11px] text-[#354A5F] mb-1">Alasan / Keperluan Permintaan *</label>
+          <textarea id="spReqReasonInput" required rows="2"
             oninput="SP.ui.requestReason=this.value"
-            placeholder="Contoh: Penggantian rotary valve aus pada mesin APL4S 21 8L..."
-            class="sap-input sp-mobile-input p-2.5 text-xs">${escapeHtml(SP.ui.requestReason)}</textarea>
+            placeholder="Contoh: Penggantian part aus mesin APL4S 21 8L..."
+            class="sap-input sp-mobile-input p-2 text-xs">${escapeHtml(SP.ui.requestReason)}</textarea>
         </div>
 
         <button type="submit" ${SP.cart.length === 0 ? 'disabled' : ''}
-          class="w-full py-3 rounded-xl font-bold text-xs uppercase tracking-wide shadow ${SP.cart.length === 0 ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-[#107E3E] hover:bg-[#0D6832] text-white'}">
-          Lihat Ringkasan &amp; Ajukan Permintaan
+          class="w-full py-2.5 rounded-lg font-bold text-xs uppercase tracking-wide shadow ${SP.cart.length === 0 ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-[#107E3E] hover:bg-[#0D6832] text-white'}">
+          Ringkasan &amp; Konfirmasi Permintaan
         </button>
       </form>
     `;
@@ -1740,13 +1750,13 @@
     if (SP.cart.length === 0) return '';
     const totalQty = SP.cart.reduce((a, b) => a + (Number(b.qty) || 1), 0);
     return `
-      <div class="lg:hidden fixed bottom-3 left-3 right-3 z-30 sap-shell text-white rounded-xl px-3.5 py-2.5 shadow-2xl border border-white/20 flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <div class="text-xs font-extrabold truncate">${SP.cart.length} Part Dipilih (Qty: ${totalQty})</div>
-          <div class="text-[10px] text-slate-300 truncate">Isi alasan &amp; konfirmasi permintaan</div>
+      <div class="lg:hidden fixed bottom-2.5 left-3 right-3 z-30 sap-shell text-white rounded-xl px-3 py-2 shadow-2xl border border-white/20 flex items-center justify-between gap-2">
+        <div class="min-w-0 leading-tight">
+          <div class="text-[11.5px] font-extrabold truncate">${SP.cart.length} Part Dipilih (Qty: ${totalQty})</div>
+          <div class="text-[10px] text-slate-300 truncate">Ketuk lanjut untuk isi alasan &amp; kirim</div>
         </div>
-        <button type="button" onclick="spScrollToForm()" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold shrink-0 shadow">
-          Lanjut Ajukan ↓
+        <button type="button" onclick="spScrollToForm()" class="px-2.5 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold shrink-0 shadow">
+          Ajukan ↓
         </button>
       </div>
     `;
@@ -1756,43 +1766,44 @@
     const { active, filtered } = getFilteredCatalogParts();
     const mFilter = SP.ui.machineFilter || 'ALL';
 
-    // Pecah nama mesin per item supaya opsi <select> pendek & tidak melebarkan layar HP
     const uniqMachines = [...new Set(
       active.flatMap(p => String(p.machine || 'UMUM').split(/[;,]+/).map(s => s.trim()).filter(Boolean))
     )].sort();
     const machineOptions = ['ALL', ...uniqMachines];
 
     return wrapSparepartShell('sp_catalog', `
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start min-w-0">
-        <!-- Kolom Kiri: Pencarian & Daftar Sparepart -->
-        <div class="lg:col-span-8 space-y-3 min-w-0 w-full">
-          <div class="sap-card rounded-xl p-3 sm:p-3.5 space-y-2.5 min-w-0">
-            <div class="relative w-full min-w-0">
-              <input id="spCatalogSearchInput" type="search" autocomplete="off"
-                value="${escapeAttr(SP.ui.searchQuery)}"
-                oninput="spOnCatalogSearch(this.value)"
-                placeholder="Ketik MID, Nama Part, Deskripsi, atau Mesin..."
-                class="sap-input sp-mobile-input pl-3.5 pr-9 py-2.5 text-xs w-full" />
-              <button id="spCatalogClearBtn" type="button" onclick="spClearCatalogSearch()"
-                class="${SP.ui.searchQuery ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center">
-                ✕
-              </button>
-            </div>
-
-            <div class="flex flex-col sm:flex-row gap-2 min-w-0">
-              <select onchange="spOnMachineFilter(this.value)" class="sap-input sp-mobile-input px-3 py-2 text-xs font-semibold flex-1 min-w-0">
-                ${machineOptions.map(m => {
-                  const shortLbl = m.length > 34 ? m.slice(0, 34) + '...' : m;
-                  return `<option value="${escapeAttr(m)}" ${mFilter === m ? 'selected' : ''}>${m === 'ALL' ? 'Semua Mesin (' + active.length + ' MID)' : escapeHtml(shortLbl)}</option>`;
-                }).join('')}
-              </select>
-              <div class="flex border rounded-lg overflow-hidden shrink-0">
-                <button id="spBtnModeCard" type="button" onclick="spSetCatalogViewMode('CARD')" class="flex-1 sm:flex-none px-3 py-2 text-[11px] font-bold ${SP.ui.viewMode === 'CARD' ? 'bg-[#354A5F] text-white' : 'bg-white text-[#6A6D70]'}">Kartu</button>
-                <button id="spBtnModeTable" type="button" onclick="spSetCatalogViewMode('TABLE')" class="flex-1 sm:flex-none px-3 py-2 text-[11px] font-bold ${SP.ui.viewMode === 'TABLE' ? 'bg-[#354A5F] text-white' : 'bg-white text-[#6A6D70]'}">Daftar</button>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start min-w-0">
+        <!-- Kolom Kiri: Toolbar Pencarian 1 Blok Ringkas + Daftar Part -->
+        <div class="lg:col-span-8 space-y-2 min-w-0 w-full">
+          <div class="sap-card rounded-lg p-2.5 space-y-1.5 min-w-0">
+            <div class="flex gap-1.5 items-center min-w-0">
+              <div class="relative flex-1 min-w-0">
+                <input id="spCatalogSearchInput" type="search" autocomplete="off"
+                  value="${escapeAttr(SP.ui.searchQuery)}"
+                  oninput="spOnCatalogSearch(this.value)"
+                  placeholder="Cari MID, Nama Part, Deskripsi, Mesin..."
+                  class="sap-input sp-mobile-input pl-2.5 pr-7 py-1.5 text-xs w-full" />
+                <button id="spCatalogClearBtn" type="button" onclick="spClearCatalogSearch()"
+                  class="${SP.ui.searchQuery ? '' : 'hidden'} absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">
+                  ✕
+                </button>
+              </div>
+              <div class="flex border rounded-md overflow-hidden shrink-0">
+                <button id="spBtnModeCard" type="button" onclick="spSetCatalogViewMode('CARD')" class="px-2 py-1.5 text-[10.5px] font-bold ${SP.ui.viewMode === 'CARD' ? 'bg-[#354A5F] text-white' : 'bg-white text-[#6A6D70]'}">Kartu</button>
+                <button id="spBtnModeTable" type="button" onclick="spSetCatalogViewMode('TABLE')" class="px-2 py-1.5 text-[10.5px] font-bold ${SP.ui.viewMode === 'TABLE' ? 'bg-[#354A5F] text-white' : 'bg-white text-[#6A6D70]'}">Baris</button>
               </div>
             </div>
-            <div id="spCatalogCountInfo" class="text-[11px] text-[#6A6D70]">
-              Menampilkan <strong>${filtered.length}</strong> dari ${active.length} sparepart aktif standar perusahaan.
+
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <select onchange="spOnMachineFilter(this.value)" class="sap-input sp-mobile-input px-2 py-1 text-[11px] font-semibold flex-1 min-w-0 max-w-[230px]">
+                ${machineOptions.map(m => {
+                  const shortLbl = m.length > 28 ? m.slice(0, 28) + '...' : m;
+                  return `<option value="${escapeAttr(m)}" ${mFilter === m ? 'selected' : ''}>${m === 'ALL' ? 'Semua Mesin (' + active.length + ')' : escapeHtml(shortLbl)}</option>`;
+                }).join('')}
+              </select>
+              <div id="spCatalogCountInfo" class="text-[10.5px] text-[#6A6D70] truncate text-right">
+                <strong>${filtered.length}</strong>/${active.length} part
+              </div>
             </div>
           </div>
 
@@ -1801,8 +1812,8 @@
           </div>
         </div>
 
-        <!-- Kolom Kanan: Form Permintaan Sparepart -->
-        <div id="spRequestFormSection" class="lg:col-span-4 min-w-0 w-full lg:sticky lg:top-20">
+        <!-- Kolom Kanan: Form Permintaan -->
+        <div id="spRequestFormSection" class="lg:col-span-4 min-w-0 w-full lg:sticky lg:top-16">
           <div id="spCartPanelContainer" class="sap-card rounded-xl overflow-hidden min-w-0">
             ${renderCartFormInnerHtml()}
           </div>
@@ -1813,18 +1824,18 @@
     `);
   }
 
-  // SUB-MENU 3: HISTORY PERMINTAAN SPAREPART
+  // SUB-MENU 3: HISTORY PERMINTAAN SPAREPART (COMPACT CARDS)
   function spWaBadgeHtml(waSt) {
-    if (waSt === 'TERKIRIM') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] whitespace-nowrap">WA Terkirim</span>`;
-    if (waSt === 'GAGAL') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FDECEC] text-[#BB0000] border border-[#F5B7B7] whitespace-nowrap">WA Gagal</span>`;
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3E8] text-[#E9730C] border border-[#FAD4B4] whitespace-nowrap">${escapeHtml(waSt || 'Pending')}</span>`;
+    if (waSt === 'TERKIRIM') return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] whitespace-nowrap">WA OK</span>`;
+    if (waSt === 'GAGAL') return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FDECEC] text-[#BB0000] border border-[#F5B7B7] whitespace-nowrap">WA Gagal</span>`;
+    return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FEF3E8] text-[#E9730C] border border-[#FAD4B4] whitespace-nowrap">${escapeHtml(waSt || 'Pending')}</span>`;
   }
 
   function spReqStatusBadgeHtml(st) {
     const up = String(st || '').toUpperCase();
-    if (up.includes('DISETUJUI') || up.includes('SELESAI')) return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] break-words">${escapeHtml(st)}</span>`;
-    if (up.includes('DITOLAK')) return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FDECEC] text-[#BB0000] border border-[#F5B7B7] break-words">${escapeHtml(st)}</span>`;
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EBF4FD] text-brand border border-[#B3D7FF] break-words">${escapeHtml(st || 'Menunggu Tindak Lanjut')}</span>`;
+    if (up.includes('DISETUJUI') || up.includes('SELESAI')) return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]">${escapeHtml(st)}</span>`;
+    if (up.includes('DITOLAK')) return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FDECEC] text-[#BB0000] border border-[#F5B7B7]">${escapeHtml(st)}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EBF4FD] text-brand border border-[#B3D7FF]">${escapeHtml(st || 'Menunggu')}</span>`;
   }
 
   window.spOpenRequestDetailModal = function (reqNo) {
@@ -1835,56 +1846,56 @@
     const canRetry = r.waStatus === 'GAGAL' && (isAdminNS(u) || canSpAction('sp_act_retry_wa'));
 
     document.getElementById('actionModalContent').innerHTML = `
-      <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
+      <div class="px-3.5 py-2.5 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span class="truncate pr-2">Detail Permintaan — ${escapeHtml(r.reqNo)}</span>
         <button type="button" onclick="closeActionModal()" class="px-2 shrink-0">✕</button>
       </div>
-      <div class="p-4 space-y-3 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[#F8FAFC] border rounded-xl p-3">
-          <div><span class="text-[10px] text-[#6A6D70] block">Nomor Permintaan</span><strong class="font-mono text-brand">${escapeHtml(r.reqNo)}</strong></div>
-          <div><span class="text-[10px] text-[#6A6D70] block">Tanggal &amp; Waktu</span><strong>${fmtDate(r.createdAt)}</strong></div>
-          <div><span class="text-[10px] text-[#6A6D70] block">Nama Pemohon</span><strong class="break-words">${escapeHtml(r.requesterName)}</strong></div>
-          <div><span class="text-[10px] text-[#6A6D70] block">ID &amp; Jabatan/Grup</span><strong>${escapeHtml(r.requesterId)} • ${escapeHtml(r.requesterRole)} (${escapeHtml(r.requesterGrup)})</strong></div>
-          <div><span class="text-[10px] text-[#6A6D70] block">Atasan Langsung</span><strong class="break-words">${escapeHtml(r.supervisorName)}</strong></div>
-          <div><span class="text-[10px] text-[#6A6D70] block">Status Notifikasi WA</span>${spWaBadgeHtml(r.waStatus)}</div>
+      <div class="p-3.5 space-y-2.5 text-xs">
+        <div class="grid grid-cols-2 gap-1.5 bg-[#F8FAFC] border rounded-lg p-2.5 text-[11px]">
+          <div><span class="text-[9.5px] text-[#6A6D70] block">No. Permintaan</span><strong class="font-mono text-brand">${escapeHtml(r.reqNo)}</strong></div>
+          <div><span class="text-[9.5px] text-[#6A6D70] block">Tanggal</span><strong>${fmtDate(r.createdAt)}</strong></div>
+          <div><span class="text-[9.5px] text-[#6A6D70] block">Pemohon</span><strong class="break-words">${escapeHtml(r.requesterName)}</strong></div>
+          <div><span class="text-[9.5px] text-[#6A6D70] block">ID / Grup</span><strong>${escapeHtml(r.requesterId)} (${escapeHtml(r.requesterGrup)})</strong></div>
+          <div><span class="text-[9.5px] text-[#6A6D70] block">Atasan</span><strong class="break-words">${escapeHtml(r.supervisorName)}</strong></div>
+          <div><span class="text-[9.5px] text-[#6A6D70] block">Notifikasi WA</span>${spWaBadgeHtml(r.waStatus)}</div>
         </div>
 
-        ${r.waNote ? `<div class="text-[11px] px-3 py-2 rounded-lg break-words ${r.waStatus === 'GAGAL' ? 'bg-[#FDECEC] text-[#BB0000]' : 'bg-[#EAF8F0] text-[#107E3E]'}"><strong>Log WhatsApp:</strong> ${escapeHtml(r.waNote)}</div>` : ''}
+        ${r.waNote ? `<div class="text-[10.5px] px-2.5 py-1.5 rounded break-words ${r.waStatus === 'GAGAL' ? 'bg-[#FDECEC] text-[#BB0000]' : 'bg-[#EAF8F0] text-[#107E3E]'}"><strong>Log WA:</strong> ${escapeHtml(r.waNote)}</div>` : ''}
 
-        <div class="border rounded-xl overflow-hidden">
-          <div class="bg-[#F5F6F7] px-3 py-2 font-bold text-[11px] border-b">Item Sparepart (${(r.items || []).length} Jenis • Total Qty: ${r.totalQty || 0})</div>
-          <div class="divide-y max-h-56 overflow-y-auto">
+        <div class="border rounded-lg overflow-hidden">
+          <div class="bg-[#F5F6F7] px-2.5 py-1.5 font-bold text-[10.5px] border-b">Daftar Sparepart (${(r.items || []).length} Jenis • Qty: ${r.totalQty || 0})</div>
+          <div class="divide-y max-h-48 overflow-y-auto">
             ${(r.items || []).map(it => `
-              <div class="p-2.5 flex items-start justify-between gap-2">
-                <div class="min-w-0 flex-1">
-                  <div class="font-mono font-bold text-brand text-[11px]">MID: ${escapeHtml(it.mid)}</div>
-                  <div class="font-bold text-[#22262A] break-words">${escapeHtml(it.partName)}</div>
-                  <div class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(it.description)} • Mesin: ${escapeHtml(it.machine || '-')}</div>
+              <div class="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="font-mono font-bold text-brand text-[10px]">MID: ${escapeHtml(it.mid)}</div>
+                  <div class="font-bold text-[11.5px] text-[#22262A] break-words">${escapeHtml(it.partName)}</div>
+                  <div class="text-[10px] text-[#6A6D70] break-words">${escapeHtml(it.description)}</div>
                 </div>
-                <span class="px-2.5 py-1 rounded bg-[#EBF4FD] text-brand font-extrabold tabular-nums shrink-0">Qty: ${it.qty}</span>
+                <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-extrabold tabular-nums text-[11px] shrink-0">x${it.qty}</span>
               </div>
             `).join('')}
           </div>
         </div>
 
-        <div class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-xl p-3">
-          <div class="text-[10px] font-bold uppercase text-[#E9730C]">Alasan Permintaan:</div>
-          <div class="mt-0.5 text-[#22262A] break-words">${escapeHtml(r.reason)}</div>
+        <div class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-2.5 py-2">
+          <div class="text-[9.5px] font-bold uppercase text-[#E9730C]">Alasan Permintaan:</div>
+          <div class="text-[11px] text-[#22262A] break-words">${escapeHtml(r.reason)}</div>
         </div>
 
         ${canFollowUp ? `
-          <div class="border-t pt-3 space-y-1.5">
-            <div class="text-[11px] font-bold text-[#354A5F]">Tindak Lanjut Atasan / Admin:</div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Disetujui Atasan'); closeActionModal();" class="py-2 rounded-lg bg-[#107E3E] text-white font-bold">✓ Setujui</button>
-              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Sedang Diproses Gudang'); closeActionModal();" class="py-2 rounded-lg btn-brand font-bold">Diproses</button>
-              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Ditolak / Revisi'); closeActionModal();" class="py-2 rounded-lg border border-[#BB0000] text-[#BB0000] font-bold">Tolak</button>
+          <div class="border-t pt-2 space-y-1">
+            <div class="text-[10.5px] font-bold text-[#354A5F]">Tindak Lanjut Atasan / Admin:</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Disetujui Atasan'); closeActionModal();" class="py-1.5 rounded-md bg-[#107E3E] text-white font-bold text-[11px]">✓ Setujui</button>
+              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Diproses Gudang'); closeActionModal();" class="py-1.5 rounded-md btn-brand font-bold text-[11px]">Diproses</button>
+              <button type="button" onclick="spUpdateRequestStatus('${escapeAttr(r.reqNo)}', 'Ditolak / Revisi'); closeActionModal();" class="py-1.5 rounded-md border border-[#BB0000] text-[#BB0000] font-bold text-[11px]">Tolak</button>
             </div>
           </div>
         ` : ''}
 
         ${canRetry ? `
-          <button type="button" onclick="closeActionModal(); spRetryWhatsApp('${escapeAttr(r.reqNo)}');" class="w-full py-2.5 rounded-xl bg-[#E9730C] text-white font-bold">
+          <button type="button" onclick="closeActionModal(); spRetryWhatsApp('${escapeAttr(r.reqNo)}');" class="w-full py-2 rounded-lg bg-[#E9730C] text-white font-bold text-[11px]">
             ↻ Kirim Ulang Notifikasi WhatsApp
           </button>
         ` : ''}
@@ -1895,50 +1906,50 @@
 
   function renderHistoryRowsInnerHtml(rows) {
     if (rows.length === 0) {
-      return `<div class="p-8 text-center text-xs text-[#6A6D70]">Belum ada riwayat Permintaan Sparepart yang cocok.</div>`;
+      return `<div class="p-6 text-center text-xs text-[#6A6D70]">Belum ada riwayat Permintaan Sparepart.</div>`;
     }
     return `
-      <div class="space-y-2.5">
+      <div class="space-y-1.5">
         ${rows.map(r => {
           const canRetry = r.waStatus === 'GAGAL' && (isAdminNS() || canSpAction('sp_act_retry_wa'));
           const isRetrying = SP.ui.retryingReqNo === r.reqNo;
           return `
-            <div class="border rounded-xl p-3 sm:p-3.5 bg-white hover:bg-[#FAFBFC] space-y-2 text-xs min-w-0">
-              <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="border rounded-lg px-2.5 py-2 bg-white hover:bg-[#FAFBFC] space-y-1 text-xs min-w-0">
+              <div class="flex items-center justify-between gap-1.5 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span class="font-mono font-extrabold text-sm text-brand">${escapeHtml(r.reqNo)}</span>
-                  <span class="text-[11px] text-[#6A6D70]">• ${fmtDate(r.createdAt)}</span>
+                  <span class="font-mono font-extrabold text-xs text-brand">${escapeHtml(r.reqNo)}</span>
+                  <span class="text-[10px] text-[#6A6D70]">${fmtDate(r.createdAt)}</span>
                   ${spReqStatusBadgeHtml(r.status)}
                   ${spWaBadgeHtml(r.waStatus)}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1 shrink-0">
                   ${canRetry ? `
                     <button type="button" ${isRetrying ? 'disabled' : ''} onclick="spRetryWhatsApp('${escapeAttr(r.reqNo)}')"
-                      class="px-2.5 py-1.5 rounded-lg bg-[#FEF3E8] border border-[#E9730C] text-[#E9730C] font-bold text-[11px]">
-                      ${isRetrying ? 'Mengirim...' : '↻ Retry WA'}
+                      class="px-2 py-0.5 rounded bg-[#FEF3E8] border border-[#E9730C] text-[#E9730C] font-bold text-[10px]">
+                      ${isRetrying ? '...' : '↻ WA'}
                     </button>
                   ` : ''}
                   <button type="button" onclick="spOpenRequestDetailModal('${escapeAttr(r.reqNo)}')"
-                    class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] text-brand font-bold text-[11px]">
+                    class="px-2 py-0.5 rounded border border-[#0A6ED1] text-brand font-bold text-[10px]">
                     Detail
                   </button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-[11px] bg-[#F8FAFC] rounded-lg p-2.5 min-w-0">
-                <div class="break-words"><span class="text-[#6A6D70]">Pemohon:</span> <strong>${escapeHtml(r.requesterName)}</strong> (${escapeHtml(r.requesterRole)} • ${escapeHtml(r.requesterGrup)})</div>
-                <div class="break-words"><span class="text-[#6A6D70]">Atasan:</span> <strong>${escapeHtml(r.supervisorName)}</strong></div>
-                <div><span class="text-[#6A6D70]">Total:</span> <strong>${(r.items || []).length} Item (${r.totalQty || 0} pcs)</strong></div>
+              <div class="text-[10.5px] text-[#556B82] flex flex-wrap gap-x-2.5 gap-y-0.5">
+                <span>Pemohon: <strong class="text-[#22262A]">${escapeHtml(r.requesterName)}</strong> (${escapeHtml(r.requesterGrup)})</span>
+                <span>Atasan: <strong>${escapeHtml(r.supervisorName)}</strong></span>
+                <span>Total: <strong>${r.totalQty || 0} pcs</strong></span>
               </div>
 
-              <div class="flex flex-wrap gap-1.5 min-w-0">
+              <div class="flex flex-wrap gap-1 min-w-0">
                 ${(r.items || []).map(it => `
-                  <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-[#22262A] text-[11px] break-words max-w-full">
-                    <strong class="font-mono text-brand">${escapeHtml(it.mid)}</strong> — ${escapeHtml(it.partName)} <strong>(x${it.qty})</strong>
+                  <span class="px-1.5 py-0.5 rounded bg-[#F3F5F7] text-[#22262A] text-[10px] truncate max-w-full">
+                    <strong class="font-mono text-brand">${escapeHtml(it.mid)}</strong> ${escapeHtml(it.partName)} <strong>(x${it.qty})</strong>
                   </span>
                 `).join('')}
               </div>
-              <div class="text-[11px] text-[#556B82] break-words"><strong>Alasan:</strong> ${escapeHtml(r.reason)}</div>
+              <div class="text-[10.5px] text-[#6A6D70] sp-clamp-1"><strong>Alasan:</strong> ${escapeHtml(r.reason)}</div>
             </div>
           `;
         }).join('')}
@@ -1950,399 +1961,30 @@
     const rows = getFilteredHistoryRows();
     const wf = SP.ui.historyWaFilter || 'ALL';
     const isSup = isUserSupervisorOfSomeone(state.currentUser);
-    const scopeLabel = isAdminNS()
-      ? 'Menampilkan seluruh riwayat permintaan (Mode Admin)'
-      : isSup
-        ? 'Menampilkan riwayat permintaan Anda & bawahan langsung Anda (Mode Atasan)'
-        : 'Menampilkan riwayat permintaan milik Anda';
+    const scopeLabel = isAdminNS() ? 'Mode Admin (Semua)' : isSup ? 'Mode Atasan ( Anda & Bawahan)' : 'Riwayat Milik Anda';
 
     return wrapSparepartShell('sp_history', `
-      <div class="sap-card rounded-xl p-3.5 sm:p-4 space-y-3 min-w-0">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
-          <div class="min-w-0">
-            <h2 id="spHistoryCountLabel" class="font-bold text-sm text-[#354A5F]">History Permintaan Sparepart (${rows.length})</h2>
-            <p class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(scopeLabel)}</p>
+      <div class="sap-card rounded-xl p-2.5 sm:p-3.5 space-y-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 border-b pb-2">
+          <div class="min-w-0 leading-tight">
+            <h2 id="spHistoryCountLabel" class="font-bold text-xs sm:text-sm text-[#354A5F]">History Permintaan (${rows.length})</h2>
+            <p class="text-[10px] text-[#6A6D70] truncate">${escapeHtml(scopeLabel)}</p>
           </div>
           ${(canSpAction('sp_act_export') || isAdminNS()) ? `
-            <button type="button" onclick="spExportHistoryCsv()" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white text-xs font-bold flex items-center gap-1.5 shrink-0">
-              ${svgIcon('dl', 'w-3.5 h-3.5')} <span>Export CSV</span>
+            <button type="button" onclick="spExportHistoryCsv()" class="px-2.5 py-1 rounded-md bg-[#107E3E] text-white text-[11px] font-bold flex items-center gap-1 shrink-0">
+              ${svgIcon('dl', 'w-3 h-3')} <span>CSV</span>
             </button>
           ` : ''}
         </div>
 
-        <div class="flex flex-col sm:flex-row gap-2 min-w-0">
+        <div class="flex flex-col sm:flex-row gap-1.5 min-w-0">
           <input type="search" autocomplete="off" value="${escapeAttr(SP.ui.historySearch)}"
             oninput="spOnHistorySearch(this.value)"
-            placeholder="Cari No. Permintaan (REQ-...), MID, Part, atau Pemohon..."
-            class="sap-input sp-mobile-input px-3 py-2 text-xs flex-1 min-w-0" />
+            placeholder="Cari REQ-..., MID, Part, Pemohon..."
+            class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs flex-1 min-w-0" />
           <div class="grid grid-cols-3 sm:flex gap-1 shrink-0">
             ${[['ALL', 'Semua'], ['TERKIRIM', 'WA OK'], ['GAGAL', 'WA Gagal']].map(([k, lbl]) => `
               <button type="button" onclick="spSetHistoryWaFilter('${k}')"
-                class="px-2.5 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold border text-center ${wf === k ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">
+                class="px-2 py-1 rounded-md text-[10.5px] font-bold border text-center ${wf === k ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">
                 ${lbl}
-              </button>
-            `).join('')}
-          </div>
-        </div>
-
-        <div id="spHistoryResultsContainer" class="min-w-0">
-          ${renderHistoryRowsInnerHtml(rows)}
-        </div>
-      </div>
-    `);
-  }
-
-  // SUB-MENU 4: PANEL ADMIN SPAREPART (KARTU RESPONSIF DI HP + TABEL DI DESKTOP)
-  function renderAdminMasterListInnerHtml() {
-    const mq = (SP.ui.masterSearch || '').toLowerCase().trim();
-    const filteredMaster = SP.master
-      .map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => !mq || `${p.mid} ${p.partName} ${p.description} ${p.machine} ${p.status}`.toLowerCase().includes(mq));
-
-    if (!filteredMaster.length) {
-      return `<div class="p-6 text-center text-xs text-[#6A6D70] border rounded-xl">Tidak ada data master yang cocok.</div>`;
-    }
-
-    return `
-      <!-- Tampilan Kartu Ringkas untuk HP -->
-      <div class="md:hidden space-y-2.5">
-        ${filteredMaster.slice(0, 100).map(({ p, idx }) => {
-          const isDup = (SP.config.duplicateMids || []).includes(p.mid);
-          return `
-            <div class="border rounded-xl p-3 bg-white flex items-start gap-2.5 min-w-0 ${isDup ? 'border-[#BB0000] bg-[#FDECEC]/30' : ''}">
-              ${renderPartPhotoHtml(p, 'w-14 h-14')}
-              <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex items-center justify-between gap-1 flex-wrap">
-                  <span class="font-mono font-extrabold text-brand text-[11px]">MID: ${escapeHtml(p.mid)} ${isDup ? '⚠' : ''}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === 'AKTIF' ? 'bg-[#EAF8F0] text-[#107E3E]' : 'bg-slate-200 text-slate-600'}">${escapeHtml(p.status)}</span>
-                </div>
-                <div class="font-bold text-xs text-[#22262A] break-words">${escapeHtml(p.partName)}</div>
-                <div class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(p.description)}</div>
-                <div class="flex items-center justify-between gap-2 pt-1">
-                  <span class="text-[10px] font-semibold text-[#354A5F] break-words">Mesin: ${escapeHtml(p.machine)}</span>
-                  <button type="button" onclick="spOpenPartModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px] shrink-0">Edit</button>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <!-- Tabel untuk Desktop/Tablet -->
-      <div class="hidden md:block overflow-x-auto border rounded-xl max-h-[60vh] overflow-y-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead class="bg-[#F5F6F7] border-b sticky top-0 text-[11px] uppercase text-[#556B82]">
-            <tr><th class="p-2.5">Foto</th><th class="p-2.5">MID</th><th class="p-2.5">Nama Part &amp; Deskripsi</th><th class="p-2.5">Mesin</th><th class="p-2.5">Status</th><th class="p-2.5 text-right">Aksi</th></tr>
-          </thead>
-          <tbody class="divide-y">
-            ${filteredMaster.slice(0, 150).map(({ p, idx }) => {
-              const isDup = (SP.config.duplicateMids || []).includes(p.mid);
-              return `
-                <tr class="hover:bg-[#F8FAFC] ${isDup ? 'bg-[#FDECEC]/50' : ''}">
-                  <td class="p-2">${renderPartPhotoHtml(p, 'w-11 h-11')}</td>
-                  <td class="p-2.5 font-mono font-bold text-brand whitespace-nowrap">${escapeHtml(p.mid)} ${isDup ? '<span class="text-[#BB0000]" title="MID Duplikat">⚠</span>' : ''}</td>
-                  <td class="p-2.5"><div class="font-bold break-words">${escapeHtml(p.partName)}</div><div class="text-[11px] text-[#6A6D70] break-words">${escapeHtml(p.description)}</div></td>
-                  <td class="p-2.5 font-semibold break-words max-w-[200px]">${escapeHtml(p.machine)}</td>
-                  <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === 'AKTIF' ? 'bg-[#EAF8F0] text-[#107E3E]' : 'bg-slate-200 text-slate-600'}">${escapeHtml(p.status)}</span></td>
-                  <td class="p-2.5 text-right"><button type="button" onclick="spOpenPartModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Edit</button></td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  function viewSpAdminConfig() {
-    if (!isAdminNS()) {
-      return wrapSparepartShell('sp_admin', `<div class="sap-card rounded-xl p-6 text-center text-xs text-[#BB0000] font-bold">Akses khusus Admin.</div>`);
-    }
-    const tab = SP.ui.adminSubTab || 'gsheet';
-    const supervisorCandidates = (state.users || []).filter(u => ['STAFF', 'PLANNER', 'ADMIN'].includes(getNormalizedRole(u)));
-
-    return wrapSparepartShell('sp_admin', `
-      <div class="sap-card rounded-xl overflow-hidden min-w-0">
-        <!-- Sub-Tab Admin: Grid Rapi di HP -->
-        <div class="grid grid-cols-1 sm:flex border-b bg-[#F5F6F7] p-1.5 gap-1">
-          <button type="button" onclick="SP.ui.adminSubTab='gsheet'; renderCurrentView();" class="py-2 px-3 rounded-lg text-xs font-bold text-left sm:text-center ${tab === 'gsheet' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70]'}">1. Google Sheets &amp; Backend WA</button>
-          <button type="button" onclick="SP.ui.adminSubTab='master'; renderCurrentView();" class="py-2 px-3 rounded-lg text-xs font-bold text-left sm:text-center ${tab === 'master' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70]'}">2. Master Sparepart (${SP.master.length})</button>
-          <button type="button" onclick="SP.ui.adminSubTab='supervisors'; renderCurrentView();" class="py-2 px-3 rounded-lg text-xs font-bold text-left sm:text-center ${tab === 'supervisors' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70]'}">3. Mapping Atasan &amp; WA</button>
-        </div>
-
-        ${tab === 'gsheet' ? `
-          <form onsubmit="spSaveBackendConfig(event)" class="p-3.5 sm:p-4 space-y-4 text-xs min-w-0">
-            <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-xl p-3.5 space-y-2 min-w-0">
-              <div class="font-bold text-brand">Turunkan Struktur Google Sheets Baru (3 Tab Terintegrasi)</div>
-              <p class="text-[11px] text-[#22262A] break-words">Unduh template CSV di bawah ini untuk membuat Spreadsheet baru, atau pasang kode <code>sparepart-gas-backend.js</code> di <strong>Extensions → Apps Script</strong> agar penyimpanan History &amp; pengiriman WA berjalan otomatis tanpa mengekspos API Key di frontend.</p>
-              <div class="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-1">
-                <button type="button" onclick="spDownloadGSheetTemplate('master')" class="px-3 py-2 sm:py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ 1. CSV MASTER_SPAREPART</button>
-                <button type="button" onclick="spDownloadGSheetTemplate('history')" class="px-3 py-2 sm:py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ 2. CSV HISTORY_PERMINTAAN</button>
-                <button type="button" onclick="spDownloadGSheetTemplate('supervisors')" class="px-3 py-2 sm:py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ 3. CSV MAPPING_ATASAN</button>
-              </div>
-            </div>
-
-            <div class="space-y-3 bg-[#F8FAFC] border rounded-xl p-3.5 sm:p-4 min-w-0">
-              <div>
-                <label class="font-bold block mb-1">URL Google Sheets Master Sparepart (Link Sheet / Publish CSV) *</label>
-                <div class="text-[11px] text-[#6A6D70] mb-1.5 break-words">Header: <code>MID, PART_NAME, DESCRIPTION, MACHINE, PHOTO_URL, STATUS</code></div>
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input id="spCfgMasterUrl" type="url" value="${escapeAttr(SP.config.masterCsvUrl || '')}"
-                    placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv"
-                    class="sap-input sp-mobile-input px-3 py-2 flex-1 min-w-0 font-mono text-[11px]" />
-                  <button type="button" onclick="spSyncMasterFromGSheet(false)" class="px-4 py-2.5 sm:py-2 rounded-lg bg-[#107E3E] text-white font-bold shrink-0">↻ Tarik &amp; Sync Master</button>
-                </div>
-                ${SP.config.lastMasterSync ? `<div class="text-[10px] text-[#107E3E] mt-1 font-semibold">Terakhir disinkronkan: ${fmtDate(SP.config.lastMasterSync)}</div>` : ''}
-              </div>
-
-              <div class="border-t pt-3">
-                <label class="font-bold block mb-1">URL Endpoint Backend Google Apps Script (History GSheet + WA Otomatis)</label>
-                <div class="text-[11px] text-[#6A6D70] mb-1.5 break-words">Token WhatsApp Gateway disimpan aman di <strong>Script Properties</strong> Google Apps Script.</div>
-                <input id="spCfgGasUrl" type="url" value="${escapeAttr(SP.config.gasBackendUrl || '')}"
-                  placeholder="https://script.google.com/macros/s/XXXX/exec"
-                  class="sap-input sp-mobile-input px-3 py-2 font-mono text-[11px] w-full" />
-              </div>
-
-              <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl btn-brand font-bold">Simpan Konfigurasi Integrasi</button>
-            </div>
-          </form>
-        ` : tab === 'master' ? `
-          <div class="p-3.5 sm:p-4 space-y-3 text-xs min-w-0">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <input type="search" autocomplete="off" value="${escapeAttr(SP.ui.masterSearch)}"
-                oninput="spOnMasterSearch(this.value)"
-                placeholder="Cari MID, Nama Part, Mesin, Status..."
-                class="sap-input sp-mobile-input px-3 py-2 text-xs sm:max-w-xs w-full" />
-              <button type="button" onclick="spOpenPartModal(-1)" class="px-3.5 py-2.5 sm:py-2 rounded-lg btn-brand font-bold shrink-0">+ Tambah Sparepart</button>
-            </div>
-            <div id="spAdminMasterResultsBox" class="min-w-0">
-              ${renderAdminMasterListInnerHtml()}
-            </div>
-          </div>
-        ` : `
-          <div class="p-3.5 sm:p-4 space-y-3 text-xs min-w-0">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold text-[#354A5F]">Hubungan Pemohon → Atasan Langsung &amp; Nomor WA</div>
-                <div class="text-[11px] text-[#6A6D70]">Format nomor WA gunakan kode negara (contoh: <code>628123456789</code>).</div>
-              </div>
-              <button type="button" onclick="spSaveSupervisorsAll()" class="px-4 py-2.5 sm:py-2 rounded-xl btn-brand font-bold shadow shrink-0">Simpan Mapping Atasan</button>
-            </div>
-
-            <!-- Kartu Responsif di HP & Baris Tabel di Desktop (1 Struktur Form Terpadu) -->
-            <div class="space-y-2.5">
-              ${(state.users || []).map((u, idx) => {
-                const cur = getSupervisorForUser(u);
-                return `
-                  <div data-sp-user-row="${escapeAttr(u.idUser)}" class="border rounded-xl p-3 bg-white grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center min-w-0">
-                    <div class="md:col-span-4 min-w-0">
-                      <div class="font-bold text-xs text-[#22262A] break-words">${escapeHtml(u.idUser)}</div>
-                      <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold text-[10px]">${escapeHtml(u.role)} • Grup ${escapeHtml(u.grup)}</span>
-                        <span class="text-[10px] text-[#6A6D70] font-mono">NIK: ${escapeHtml(u.password)}</span>
-                      </div>
-                    </div>
-                    <div class="md:col-span-4 min-w-0">
-                      <label class="md:hidden block text-[10px] font-bold text-[#6A6D70] mb-1">Atasan Langsung</label>
-                      <select onchange="spAutoFillSupervisorWa(${idx}, this.value)" class="sp-sup-name sap-input sp-mobile-input px-2.5 py-2 text-xs font-semibold w-full">
-                        ${supervisorCandidates.map(s => `<option value="${escapeAttr(s.idUser)}" ${cur.supervisorName === s.idUser ? 'selected' : ''}>${escapeHtml(s.idUser)} (${escapeHtml(s.role)} ${escapeHtml(s.grup)})</option>`).join('')}
-                        ${!supervisorCandidates.some(s => s.idUser === cur.supervisorName) && cur.supervisorName ? `<option value="${escapeAttr(cur.supervisorName)}" selected>${escapeHtml(cur.supervisorName)}</option>` : ''}
-                      </select>
-                    </div>
-                    <div class="md:col-span-4 min-w-0">
-                      <label class="md:hidden block text-[10px] font-bold text-[#6A6D70] mb-1">No. WhatsApp Atasan</label>
-                      <input type="tel" value="${escapeAttr(cur.supervisorWa || '')}" placeholder="62812..." class="sp-sup-wa sp-sup-wa-idx-${idx} sap-input sp-mobile-input px-3 py-2 text-xs font-mono w-full" />
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        `}
-      </div>
-    `);
-  }
-
-  // =========================================================================
-  // 7. TABEL HAK AKSES ROLE SPAREPART DI ADMIN PANEL (ATURAN MENU & ROLE)
-  // =========================================================================
-  function renderSpRbacMatrixHtml() {
-    ensureSpPerms();
-    return `
-      <div id="spRbacTablesBox" class="space-y-4">
-        <div class="overflow-x-auto border rounded-lg">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-[#EBF4FD] border-b font-bold text-[#354A5F]">
-              <tr>
-                <th class="p-2.5">Sub-Menu Sparepart STD PT Jepang</th>
-                ${SP_ROLES.map(r => `<th class="p-2 text-center">${r}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody class="divide-y">
-              ${SP_SUBMENUS_META.map(x => `
-                <tr>
-                  <td class="p-2.5 font-semibold">${escapeHtml(state.menuCms?.subMenus?.[x.id]?.label || x.label)} ${x.adminOnly ? '<span class="text-[10px] text-[#BB0000]">(Khusus Admin)</span>' : ''}</td>
-                  ${SP_ROLES.map(r => `
-                    <td class="p-2 text-center">
-                      <input type="checkbox"
-                        ${x.adminOnly ? (r === 'ADMIN' ? 'checked disabled' : 'disabled') : ((state.perms[r]?.spMenus || []).includes(x.id) ? 'checked' : '')}
-                        onchange="togglePerm('${r}','spMenus','${x.id}',this.checked)"
-                        class="w-4 h-4 accent-[#0A6ED1]" />
-                    </td>
-                  `).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="overflow-x-auto border rounded-lg">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-[#E8F7FA] border-b font-bold text-[#354A5F]">
-              <tr>
-                <th class="p-2.5">Tombol &amp; Hak Aksi Sparepart</th>
-                ${SP_ROLES.map(r => `<th class="p-2 text-center">${r}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody class="divide-y">
-              ${SP_ACTIONS_META.map(a => `
-                <tr>
-                  <td class="p-2.5 font-semibold">${escapeHtml(a.label)}</td>
-                  ${SP_ROLES.map(r => `
-                    <td class="p-2 text-center">
-                      <input type="checkbox"
-                        ${a.id === 'sp_act_manage_master' ? (r === 'ADMIN' ? 'checked disabled' : 'disabled') : ((state.perms[r]?.spActions || []).includes(a.id) ? 'checked' : '')}
-                        onchange="togglePerm('${r}','spActions','${a.id}',this.checked)"
-                        class="w-4 h-4 accent-[#007799]" />
-                    </td>
-                  `).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }
-
-  if (typeof window.resetPermsDefault === 'function') {
-    const _origResetSp = window.resetPermsDefault;
-    window.resetPermsDefault = function () {
-      _origResetSp();
-      SP_ROLES.forEach(r => {
-        if (state.perms[r] && DEFAULT_SP_PERMS[r]) {
-          state.perms[r].spMenus = [...DEFAULT_SP_PERMS[r].spMenus];
-          state.perms[r].spActions = [...DEFAULT_SP_PERMS[r].spActions];
-        }
-      });
-      safeSet(KEYS.PERMS, state.perms);
-      if (typeof pushToCloud === 'function') pushToCloud('set_config', { key: 'perms', value: state.perms });
-      renderCurrentView();
-    };
-  }
-
-  // =========================================================================
-  // 8. HOOK NAVIGASI UTAMA, HEADER, BADGE & KUNCI FOKUS INPUT HP
-  // =========================================================================
-  const _origOpenMainSp = openMainModule;
-  openMainModule = function (modId, label) {
-    if (modId === 'sparepart') {
-      navigateTo('sp_menu');
-      spLoadFromSupabase(true);
-      return;
-    }
-    _origOpenMainSp(modId, label);
-  };
-
-  const _origGetBackSp = getBackTarget;
-  getBackTarget = function (v) {
-    if (v === 'sp_menu') return 'home';
-    if (String(v || '').startsWith('sp_')) return 'sp_menu';
-    return _origGetBackSp(v);
-  };
-
-  const _origNavSp = navigateTo;
-  navigateTo = function (view, extra = null) {
-    const v = String(view || '').trim();
-    if (state.currentUser && SP_SUBMENUS_META.some(m => m.id === v) && !canSpMenu(v)) {
-      return showToast('Akses sub-menu Sparepart ini tidak diaktifkan untuk role Anda.', 'error');
-    }
-    return _origNavSp(view, extra);
-  };
-
-  // Lindungi SEMUA halaman sp_* & semua input yang sedang fokus dari auto-rerender 5 detik!
-  const _origIsEditingSp = isUserEditingForm;
-  isUserEditingForm = function () {
-    const v = state.currentView || '';
-    if (v.startsWith('sp_') || isAnyInputFocused()) return true;
-    return _origIsEditingSp();
-  };
-
-  const _origBadgesSp = getAllBadges;
-  getAllBadges = function () {
-    const b = _origBadgesSp();
-    const u = state.currentUser;
-    if (!u) return b;
-    const myName = (u.idUser || '').trim().toLowerCase();
-    const pendingForMeAsSup = (SP.history || []).filter(r =>
-      String(r.supervisorName || '').trim().toLowerCase() === myName &&
-      String(r.status || '').toUpperCase().includes('MENUNGGU')
-    ).length;
-    const failedWaForAdmin = isAdminNS(u) ? (SP.history || []).filter(r => r.waStatus === 'GAGAL').length : 0;
-    b.sparepart = pendingForMeAsSup + failedWaForAdmin;
-    return b;
-  };
-
-  const _origChromeSp = renderChrome;
-  renderChrome = function () {
-    _origChromeSp();
-    if (!state.currentUser) return;
-    const spTitles = {
-      sp_menu: ['Sparepart STD PT Jepang', 'AI Sparepart, Katalog Standar MID & Permintaan Part'],
-      sp_ai: ['AI Sparepart — STD PT Jepang', 'Asisten Pencarian MID & Sparepart Mesin'],
-      sp_catalog: ['Pencarian & Permintaan Sparepart', 'Sparepart STD PT Jepang'],
-      sp_history: ['History Permintaan Sparepart', 'Riwayat & Status Notifikasi WhatsApp'],
-      sp_admin: ['Master & Konfigurasi Sparepart', 'Admin Sparepart STD PT Jepang']
-    };
-    if (spTitles[state.currentView]) {
-      const [t, sub] = spTitles[state.currentView];
-      const back = getBackTarget(state.currentView);
-      document.getElementById('topBarLeft').innerHTML = `
-        <button type="button" onclick="navigateTo('${back}')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('back', 'w-4 h-4')}</button>
-        <button type="button" onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('home', 'w-4 h-4')}</button>
-        <div class="min-w-0 leading-tight pl-1"><div class="font-bold text-sm truncate">${escapeHtml(t)}</div><div class="text-[10px] text-slate-300 truncate">${escapeHtml(sub)}</div></div>
-      `;
-      if (typeof applyBrandLogoToDom === 'function') applyBrandLogoToDom();
-    }
-  };
-
-  const _origRenderSp = renderCurrentView;
-  renderCurrentView = function () {
-    const v = state.currentView || '';
-    const el = document.getElementById('appContainer');
-    if (state.currentUser && v.startsWith('sp_') && el) {
-      if (v === 'sp_menu') el.innerHTML = viewSpLauncher();
-      else if (v === 'sp_ai') el.innerHTML = viewSpAiAssistant();
-      else if (v === 'sp_catalog') el.innerHTML = viewSpCatalogAndRequest();
-      else if (v === 'sp_history') el.innerHTML = viewSpHistory();
-      else if (v === 'sp_admin') el.innerHTML = viewSpAdminConfig();
-      return;
-    }
-    _origRenderSp();
-
-    if (state.currentUser && v === 'admin_panel' && state.adminTab === 'rules' && isAdminNS()) {
-      const container = document.getElementById('appContainer');
-      if (container && !document.getElementById('spRbacTablesBox')) {
-        const resetBtn = container.querySelector('button[onclick*="resetPermsDefault"]');
-        if (resetBtn) resetBtn.insertAdjacentHTML('beforebegin', renderSpRbacMatrixHtml());
-      }
-    }
-  };
-
-  setTimeout(async () => {
-    await spLoadFromSupabase(true);
-    if (SP.config.masterCsvUrl) {
-      spSyncMasterFromGSheet(true);
-    }
-  }, 950);
-})();
+              </butt
