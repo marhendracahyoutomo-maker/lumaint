@@ -13,6 +13,7 @@
     'admin_panel', 'menu_settings', 'coming_soon',
     'am_menu', 'am_admin', 'am_scheduled', 'am_standards', 'am_staff', 'am_op', 'am_mo', 'am_history',
     'aip_menu', 'aip_input', 'aip_activities', 'aip_params', 'aip_shift', 'aip_rolling', 'aip_generate', 'aip_monitor', 'aip_gsheet',
+    'sp_menu', 'sp_ai', 'sp_catalog', 'sp_history', 'sp_admin',
     'not_found_404'
   ]);
 
@@ -28,6 +29,7 @@
       ewo_menu: { title: 'EWO (Breakdown)', subtitle: 'Breakdown & Auto-Shift' },
       am_menu: { title: 'Autonomous Maintenance (AM)', subtitle: 'Generator Parameter, Jadwal Tayang Harian & Foto Standar' },
       aip_menu: { title: 'AI Planning', subtitle: 'Input Jadwal, Validasi & Generator Tiket Otomatis' },
+      sp_menu: { title: 'Sparepart STD PT Jepang', subtitle: 'AI Sparepart, Katalog Standar MID & Permintaan Sparepart' },
       admin_panel: { title: 'Admin, Sync & Master', subtitle: 'Pengaturan Sistem Terpusat' },
       menu_settings: { title: 'Pengaturan Menu', subtitle: 'Kustomisasi Nama Halaman, Menu Utama & Submenu (Khusus Admin)' }
     },
@@ -35,7 +37,7 @@
       abnormality: { label: 'ABNORMALITY', desc: 'Temuan & JO Project', pageTitle: 'Abnormality', pageSubtitle: 'Temuan & JO Project' },
       ewo: { label: 'EWO', desc: 'Breakdown & Auto-Shift', pageTitle: 'EWO (Breakdown)', pageSubtitle: 'Breakdown & Auto-Shift' },
       am: { label: 'AM', desc: 'Autonomous Maintenance & AI Planning', pageTitle: 'Autonomous Maintenance (AM)', pageSubtitle: 'Generator Parameter, Jadwal Tayang Harian & Foto Standar' },
-      sparepart: { label: 'SPAREPART', desc: 'Stok & Permintaan Part', pageTitle: 'Sparepart', pageSubtitle: 'Stok & Permintaan Part' },
+      sparepart: { label: 'SPAREPART', desc: 'AI MID & Permintaan Part', pageTitle: 'Sparepart STD PT Jepang', pageSubtitle: 'AI Sparepart, Katalog MID & Permintaan Part' },
       engineering: { label: 'ENGINEERING', desc: 'Modifikasi & Drawing', pageTitle: 'Engineering', pageSubtitle: 'Modifikasi & Drawing' },
       mo_project: { label: 'MO PROJECT', desc: 'Antrean Project NS', pageTitle: 'WO Project (NS)', pageSubtitle: 'Antrean Admin NS' },
       ai_lumi: { label: 'AI LUMI', desc: 'Asisten Maintenance', pageTitle: 'AI Lumi', pageSubtitle: 'Asisten Maintenance' },
@@ -72,7 +74,12 @@
       aip_rolling: { group: 'AI Planning', label: 'Pengaturan Rolling MO', desc: 'Daftar MO, rotasi & kapasitas', pageTitle: 'Pengaturan Rolling MO', pageSubtitle: 'AI Planning' },
       aip_generate: { group: 'AI Planning', label: 'Generate Tiket Otomatis', desc: 'Simulasi, anti-bentrok & log', pageTitle: 'Generate Tiket Otomatis', pageSubtitle: 'AI Planning' },
       aip_monitor: { group: 'AI Planning', label: 'Monitoring & Approval', desc: 'Dashboard, approval & eksekusi', pageTitle: 'Monitoring & Approval', pageSubtitle: 'AI Planning' },
-      aip_gsheet: { group: 'AI Planning', label: 'Integrasi Google Sheets', desc: 'Sync 2-arah & template CSV', pageTitle: 'Integrasi Google Sheets', pageSubtitle: 'AI Planning' }
+      aip_gsheet: { group: 'AI Planning', label: 'Integrasi Google Sheets', desc: 'Sync 2-arah & template CSV', pageTitle: 'Integrasi Google Sheets', pageSubtitle: 'AI Planning' },
+
+      sp_ai: { group: 'Sparepart', label: 'AI Sparepart', desc: 'Asisten Pencarian MID & Part Standar', pageTitle: 'AI Sparepart — STD PT Jepang', pageSubtitle: 'Sparepart STD PT Jepang' },
+      sp_catalog: { group: 'Sparepart', label: 'Pencarian & Permintaan', desc: 'Cari MID, Pilih Part & Ajukan Permintaan', pageTitle: 'Pencarian & Permintaan Sparepart', pageSubtitle: 'Sparepart STD PT Jepang' },
+      sp_history: { group: 'Sparepart', label: 'History Permintaan', desc: 'Riwayat Permintaan & Status WA Atasan', pageTitle: 'History Permintaan Sparepart', pageSubtitle: 'Sparepart STD PT Jepang' },
+      sp_admin: { group: 'Sparepart', label: 'Master & Konfigurasi', desc: 'GSheet, Master MID & Mapping WA Atasan', pageTitle: 'Master & Konfigurasi Sparepart', pageSubtitle: 'Admin Sparepart STD' }
     }
   };
 
@@ -331,6 +338,7 @@
     if (mc.mainMenus.abnormality) mc.pages.abnormality.title = mc.mainMenus.abnormality.pageTitle;
     if (mc.mainMenus.ewo) mc.pages.ewo_menu.title = mc.mainMenus.ewo.pageTitle;
     if (mc.mainMenus.am) mc.pages.am_menu.title = mc.mainMenus.am.pageTitle;
+    if (mc.mainMenus.sparepart && mc.pages.sp_menu) mc.pages.sp_menu.title = mc.mainMenus.sparepart.pageTitle;
     if (mc.mainMenus.menu_settings_tile) mc.pages.menu_settings.title = mc.mainMenus.menu_settings_tile.pageTitle;
 
     const groupUsed = {};
@@ -382,7 +390,7 @@
     }
 
     const mc = state.menuCms;
-    const subGroups = ['ALL', 'Abnormality', 'EWO', 'AM', 'AI Planning'];
+    const subGroups = ['ALL', 'Abnormality', 'EWO', 'AM', 'AI Planning', 'Sparepart'];
     const subEntries = Object.entries(mc.subMenus).filter(([, v]) => menuFilterGroup === 'ALL' || v.group === menuFilterGroup);
 
     return `
@@ -555,7 +563,7 @@
             if (lblEl) lblEl.textContent = cfg.label;
             if (dscEl) dscEl.textContent = cfg.desc;
           }
-          if (modId === 'am') btn.classList.remove('opacity-80');
+          if (modId === 'am' || modId === 'sparepart') btn.classList.remove('opacity-80');
         }
       });
 
@@ -586,7 +594,7 @@
       }
     }
 
-    if (state.currentUser && (v === 'am_menu' || v.startsWith('aip_'))) {
+    if (state.currentUser && (v === 'am_menu' || v.startsWith('aip_') || v === 'sp_menu' || v.startsWith('sp_'))) {
       container.querySelectorAll('button[onclick*="navigateTo"]').forEach(btn => {
         const oc = btn.getAttribute('onclick') || '';
         const match = oc.match(/navigateTo\('([^']+)'\)/);
@@ -598,7 +606,7 @@
         if (!subCfg) return;
 
         const spanOnly = btn.querySelector(':scope > span:not(.absolute)');
-        if (spanOnly && v.startsWith('aip_') && v !== 'aip_menu') {
+        if (spanOnly && ((v.startsWith('aip_') && v !== 'aip_menu') || (v.startsWith('sp_') && v !== 'sp_menu'))) {
           spanOnly.textContent = subCfg.label;
           return;
         }

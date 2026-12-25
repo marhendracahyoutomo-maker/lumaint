@@ -270,7 +270,7 @@
 
     const DEFAULT_PERMS = {
       OPERATOR: {
-        main: ['abnormality', 'ewo', 'am', 'ai_lumi'],
+        main: ['abnormality', 'ewo', 'am', 'sparepart', 'ai_lumi'],
         abn: ['abn_input', 'abn_status', 'abn_history'],
         ewoMenus: ['ewo_input', 'ewo_resource', 'ewo_confirm', 'ewo_status'],
         ewoActions: ['act_verify']
@@ -1085,7 +1085,7 @@
             <div class="text-[11px] font-bold text-[#6A6D70] uppercase tracking-wider mb-2.5">Menu Aplikasi Maintenance</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
               ${allowed.map(m => {
-                const locked = m.id === 'abnormality' || m.id === 'ewo' || m.id === 'mo_project';
+                const locked = m.id === 'abnormality' || m.id === 'ewo' || m.id === 'am' || m.id === 'sparepart' || m.id === 'mo_project';
                 return `
                   <button onclick="openMainModule('${m.id}', '${m.label}')" class="relative sap-card rounded-xl p-3.5 flex flex-col items-center justify-center gap-2 active:scale-95 transition hover:border-[#0A6ED1] ${locked ? '' : 'opacity-80'}">
                     ${waBadgeHtml(badges[m.id] || 0)}
@@ -2484,16 +2484,11 @@
   <!-- Modul AI Planning (Supabase sudah dimuat sekali di atas) -->
   <script src="ai-planning.js?v=261225b"></script>
   <script src="ai-planning-engine.js?v=261225b"></script>
-<!-- Modul Pengaturan Menu Admin, Dynamic SEO Metadata, & Halaman 404 -->
-  <script src="menu-seo-404.js?v=261225c"></script>
-<!-- Modul AI Planning (Supabase sudah dimuat sekali di atas) -->
-  <script src="ai-planning.js?v=261225b"></script>
-  <script src="ai-planning-engine.js?v=261225b"></script>
+  <!-- Modul Sparepart STD PT Jepang (AI Sparepart, Pencarian, Permintaan & WA Atasan) -->
+  <script src="sparepart-module.js?v=261225e"></script>
   <!-- Modul Pengaturan Menu Admin, Dynamic SEO Metadata, & Halaman 404 -->
-  <script src="menu-seo-404.js?v=261225c"></script>
+  <script src="menu-seo-404.js?v=261225e"></script>
   <!-- Modul Pengaturan Role Sub-Menu & Tombol Aksi AM -->
   <script src="am-rbac.js?v=261225d"></script>
-</body>
-</html>
 </body>
 </html>
