@@ -1628,13 +1628,16 @@
     ).join('\n');
 
     return (
-      `NOTIFIKASI PERMINTAAN SPAREPART – LUMAINT\n` +
-      `Nomor Permintaan: ${reqRecord.reqNo}\n` +
-      `Nama Pemohon: ${reqRecord.requesterName} (${reqRecord.requesterRole} • Grup ${reqRecord.requesterGrup})\n` +
-      `Tanggal: ${dtFormatted}\n` +
+      `PERMINTAAN SPAREPART – LUMAINT\n` +
+      `No. Pengajuan : ${reqRecord.reqNo}\n` +
+      `Tanggal       : ${dtFormatted}\n` +
+      `Pemohon       : ${reqRecord.requesterName} (${reqRecord.requesterRole} • Grup ${reqRecord.requesterGrup})\n` +
+      `Atasan        : ${reqRecord.supervisorName}\n` +
+      `----------------------------------------\n` +
       `Detail Sparepart:\n${detailLines}\n` +
-      `Alasan Permintaan:\n${reqRecord.reason}\n` +
-      `Mohon dilakukan pengecekan dan tindak lanjut melalui aplikasi LUMAINT.`
+      `----------------------------------------\n` +
+      `Keperluan     : ${reqRecord.reason}\n` +
+      `Catatan       : Informasi pengajuan untuk diproses order ke Tim Sparepart via SAP HANA.`
     );
   }
 
@@ -1776,7 +1779,7 @@
         supervisorId: sup.supervisorId,
         supervisorName: sup.supervisorName,
         supervisorWa: sup.supervisorWa,
-        status: 'Menunggu Tindak Lanjut Atasan',
+        status: 'Terkirim ke Atasan (Proses SAP HANA)',
         sheetSaved: false,
         waStatus: 'PROSES',
         waNote: '',
@@ -2766,7 +2769,7 @@
     const up = String(st || '').toUpperCase();
     if (up.includes('DISETUJUI') || up.includes('SELESAI')) return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]">${escapeHtml(st)}</span>`;
     if (up.includes('DITOLAK')) return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FDECEC] text-[#BB0000] border border-[#F5B7B7]">${escapeHtml(st)}</span>`;
-    return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EBF4FD] text-brand border border-[#B3D7FF]">${escapeHtml(st || 'Menunggu')}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#EBF4FD] text-brand border border-[#B3D7FF]">${escapeHtml(st || 'Terkirim ke Atasan')}</span>`;
   }
 
   window.spOpenRequestDetailModal = function (reqNo) {
