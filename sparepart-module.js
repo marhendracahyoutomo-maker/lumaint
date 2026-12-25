@@ -1987,4 +1987,352 @@
               <button type="button" onclick="spSetHistoryWaFilter('${k}')"
                 class="px-2 py-1 rounded-md text-[10.5px] font-bold border text-center ${wf === k ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">
                 ${lbl}
-              </butt
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div id="spHistoryResultsContainer" class="min-w-0">
+          ${renderHistoryRowsInnerHtml(rows)}
+        </div>
+      </div>
+    `);
+  }
+
+  // SUB-MENU 4: PANEL ADMIN SPAREPART (COMPACT MOBILE + DESKTOP)
+  function renderAdminMasterListInnerHtml() {
+    const mq = (SP.ui.masterSearch || '').toLowerCase().trim();
+    const filteredMaster = SP.master
+      .map((p, idx) => ({ p, idx }))
+      .filter(({ p }) => !mq || `${p.mid} ${p.partName} ${p.description} ${p.machine} ${p.status}`.toLowerCase().includes(mq));
+
+    if (!filteredMaster.length) {
+      return `<div class="p-5 text-center text-xs text-[#6A6D70] border rounded-lg">Tidak ada data master yang cocok.</div>`;
+    }
+
+    return `
+      <div class="md:hidden divide-y border rounded-lg bg-white overflow-hidden">
+        ${filteredMaster.slice(0, 100).map(({ p, idx }) => {
+          const isDup = (SP.config.duplicateMids || []).includes(p.mid);
+          return `
+            <div class="px-2.5 py-1.5 flex items-center gap-2 min-w-0 ${isDup ? 'bg-[#FDECEC]/40' : ''}">
+              ${renderPartPhotoHtml(p, 'w-10 h-10')}
+              <div class="min-w-0 flex-1 leading-tight">
+                <div class="flex items-center gap-1">
+                  <span class="font-mono font-extrabold text-brand text-[10px]">${escapeHtml(p.mid)} ${isDup ? '⚠' : ''}</span>
+                  <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${p.status === 'AKTIF' ? 'bg-[#EAF8F0] text-[#107E3E]' : 'bg-slate-200 text-slate-600'}">${escapeHtml(p.status)}</span>
+                </div>
+                <div class="font-bold text-[11.5px] text-[#22262A] sp-clamp-1">${escapeHtml(p.partName)}</div>
+                <div class="text-[10px] text-[#6A6D70] sp-clamp-1">${escapeHtml(p.machine)} • ${escapeHtml(p.description)}</div>
+              </div>
+              <button type="button" onclick="spOpenPartModal(${idx})" class="px-2 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[10.5px] shrink-0">Edit</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="hidden md:block overflow-x-auto border rounded-xl max-h-[60vh] overflow-y-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-[#F5F6F7] border-b sticky top-0 text-[10.5px] uppercase text-[#556B82]">
+            <tr><th class="py-2 px-2.5">Foto</th><th class="py-2 px-2.5">MID</th><th class="py-2 px-2.5">Nama Part &amp; Deskripsi</th><th class="py-2 px-2.5">Mesin</th><th class="py-2 px-2.5">Status</th><th class="py-2 px-2.5 text-right">Aksi</th></tr>
+          </thead>
+          <tbody class="divide-y">
+            ${filteredMaster.slice(0, 150).map(({ p, idx }) => {
+              const isDup = (SP.config.duplicateMids || []).includes(p.mid);
+              return `
+                <tr class="hover:bg-[#F8FAFC] ${isDup ? 'bg-[#FDECEC]/50' : ''}">
+                  <td class="py-1.5 px-2.5">${renderPartPhotoHtml(p, 'w-10 h-10')}</td>
+                  <td class="py-1.5 px-2.5 font-mono font-bold text-brand whitespace-nowrap">${escapeHtml(p.mid)} ${isDup ? '<span class="text-[#BB0000]">⚠</span>' : ''}</td>
+                  <td class="py-1.5 px-2.5"><div class="font-bold">${escapeHtml(p.partName)}</div><div class="text-[11px] text-[#6A6D70]">${escapeHtml(p.description)}</div></td>
+                  <td class="py-1.5 px-2.5 font-semibold max-w-[200px] truncate">${escapeHtml(p.machine)}</td>
+                  <td class="py-1.5 px-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.status === 'AKTIF' ? 'bg-[#EAF8F0] text-[#107E3E]' : 'bg-slate-200 text-slate-600'}">${escapeHtml(p.status)}</span></td>
+                  <td class="py-1.5 px-2.5 text-right"><button type="button" onclick="spOpenPartModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Edit</button></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function viewSpAdminConfig() {
+    if (!isAdminNS()) {
+      return wrapSparepartShell('sp_admin', `<div class="sap-card rounded-xl p-5 text-center text-xs text-[#BB0000] font-bold">Akses khusus Admin.</div>`);
+    }
+    const tab = SP.ui.adminSubTab || 'gsheet';
+    const supervisorCandidates = (state.users || []).filter(u => ['STAFF', 'PLANNER', 'ADMIN'].includes(getNormalizedRole(u)));
+
+    return wrapSparepartShell('sp_admin', `
+      <div class="sap-card rounded-xl overflow-hidden min-w-0">
+        <div class="flex border-b bg-[#F5F6F7] p-1 gap-1 overflow-x-auto sp-no-scrollbar">
+          <button type="button" onclick="SP.ui.adminSubTab='gsheet'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'gsheet' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70]'}">1. GSheet &amp; WA</button>
+          <button type="button" onclick="SP.ui.adminSubTab='master'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'master' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70]'}">2. Master (${SP.master.length})</button>
+          <button type="button" onclick="SP.ui.adminSubTab='supervisors'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'supervisors' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70]'}">3. Mapping Atasan</button>
+        </div>
+
+        ${tab === 'gsheet' ? `
+          <form onsubmit="spSaveBackendConfig(event)" class="p-3 space-y-3 text-xs min-w-0">
+            <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-lg p-2.5 space-y-1.5 min-w-0">
+              <div class="font-bold text-brand text-[11.5px]">Struktur Google Sheets Ekosistem Sparepart STD</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="spDownloadGSheetTemplate('master')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Master</button>
+                <button type="button" onclick="spDownloadGSheetTemplate('history')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV History</button>
+                <button type="button" onclick="spDownloadGSheetTemplate('supervisors')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Atasan</button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 bg-[#F8FAFC] border rounded-lg p-3 min-w-0">
+              <div>
+                <label class="font-bold block mb-1 text-[11px]">URL Google Sheets Master Sparepart *</label>
+                <div class="flex flex-col sm:flex-row gap-1.5">
+                  <input id="spCfgMasterUrl" type="url" value="${escapeAttr(SP.config.masterCsvUrl || '')}"
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    class="sap-input sp-mobile-input px-2.5 py-1.5 flex-1 min-w-0 font-mono text-[11px]" />
+                  <button type="button" onclick="spSyncMasterFromGSheet(false)" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white font-bold text-[11px] shrink-0">↻ Sync Master</button>
+                </div>
+                ${SP.config.lastMasterSync ? `<div class="text-[10px] text-[#107E3E] mt-1 font-semibold">Sync terakhir: ${fmtDate(SP.config.lastMasterSync)}</div>` : ''}
+              </div>
+
+              <div class="border-t pt-2.5">
+                <label class="font-bold block mb-1 text-[11px]">URL Web App Google Apps Script (History + WA Otomatis)</label>
+                <input id="spCfgGasUrl" type="url" value="${escapeAttr(SP.config.gasBackendUrl || '')}"
+                  placeholder="https://script.google.com/macros/s/XXXX/exec"
+                  class="sap-input sp-mobile-input px-2.5 py-1.5 font-mono text-[11px] w-full" />
+              </div>
+
+              <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-lg btn-brand font-bold text-xs">Simpan Konfigurasi</button>
+            </div>
+          </form>
+        ` : tab === 'master' ? `
+          <div class="p-3 space-y-2.5 text-xs min-w-0">
+            <div class="flex gap-1.5 items-center justify-between">
+              <input type="search" autocomplete="off" value="${escapeAttr(SP.ui.masterSearch)}"
+                oninput="spOnMasterSearch(this.value)"
+                placeholder="Cari MID, Part, Mesin..."
+                class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs flex-1 min-w-0 sm:max-w-xs" />
+              <button type="button" onclick="spOpenPartModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand font-bold text-[11px] shrink-0">+ Part</button>
+            </div>
+            <div id="spAdminMasterResultsBox" class="min-w-0">
+              ${renderAdminMasterListInnerHtml()}
+            </div>
+          </div>
+        ` : `
+          <div class="p-3 space-y-2.5 text-xs min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0 leading-tight">
+                <div class="font-bold text-[#354A5F] text-[11.5px]">Mapping Atasan &amp; WA</div>
+                <div class="text-[10px] text-[#6A6D70]">Format WA: <code>62812...</code></div>
+              </div>
+              <button type="button" onclick="spSaveSupervisorsAll()" class="px-3 py-1.5 rounded-lg btn-brand font-bold text-[11px] shrink-0">Simpan</button>
+            </div>
+
+            <div class="divide-y border rounded-lg bg-white overflow-hidden">
+              ${(state.users || []).map((u, idx) => {
+                const cur = getSupervisorForUser(u);
+                return `
+                  <div data-sp-user-row="${escapeAttr(u.idUser)}" class="p-2 grid grid-cols-1 md:grid-cols-12 gap-1.5 items-center min-w-0">
+                    <div class="md:col-span-4 flex items-center justify-between md:block min-w-0">
+                      <div class="font-bold text-[11.5px] text-[#22262A] truncate">${escapeHtml(u.idUser)}</div>
+                      <span class="px-1.5 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold text-[9.5px] shrink-0">${escapeHtml(u.role)} • ${escapeHtml(u.grup)}</span>
+                    </div>
+                    <div class="md:col-span-8 grid grid-cols-2 gap-1.5 min-w-0">
+                      <select onchange="spAutoFillSupervisorWa(${idx}, this.value)" class="sp-sup-name sap-input sp-mobile-input px-2 py-1 text-[11px] font-semibold w-full min-w-0">
+                        ${supervisorCandidates.map(s => `<option value="${escapeAttr(s.idUser)}" ${cur.supervisorName === s.idUser ? 'selected' : ''}>${escapeHtml(s.idUser)}</option>`).join('')}
+                        ${!supervisorCandidates.some(s => s.idUser === cur.supervisorName) && cur.supervisorName ? `<option value="${escapeAttr(cur.supervisorName)}" selected>${escapeHtml(cur.supervisorName)}</option>` : ''}
+                      </select>
+                      <input type="tel" value="${escapeAttr(cur.supervisorWa || '')}" placeholder="62812..." class="sp-sup-wa sp-sup-wa-idx-${idx} sap-input sp-mobile-input px-2 py-1 text-[11px] font-mono w-full min-w-0" />
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `}
+      </div>
+    `);
+  }
+
+  // =========================================================================
+  // 7. TABEL HAK AKSES ROLE SPAREPART DI ADMIN PANEL (ATURAN MENU & ROLE)
+  // =========================================================================
+  function renderSpRbacMatrixHtml() {
+    ensureSpPerms();
+    return `
+      <div id="spRbacTablesBox" class="space-y-4">
+        <div class="overflow-x-auto border rounded-lg">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#EBF4FD] border-b font-bold text-[#354A5F]">
+              <tr>
+                <th class="p-2.5">Sub-Menu Sparepart STD PT Jepang</th>
+                ${SP_ROLES.map(r => `<th class="p-2 text-center">${r}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              ${SP_SUBMENUS_META.map(x => `
+                <tr>
+                  <td class="p-2.5 font-semibold">${escapeHtml(state.menuCms?.subMenus?.[x.id]?.label || x.label)} ${x.adminOnly ? '<span class="text-[10px] text-[#BB0000]">(Khusus Admin)</span>' : ''}</td>
+                  ${SP_ROLES.map(r => `
+                    <td class="p-2 text-center">
+                      <input type="checkbox"
+                        ${x.adminOnly ? (r === 'ADMIN' ? 'checked disabled' : 'disabled') : ((state.perms[r]?.spMenus || []).includes(x.id) ? 'checked' : '')}
+                        onchange="togglePerm('${r}','spMenus','${x.id}',this.checked)"
+                        class="w-4 h-4 accent-[#0A6ED1]" />
+                    </td>
+                  `).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="overflow-x-auto border rounded-lg">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#E8F7FA] border-b font-bold text-[#354A5F]">
+              <tr>
+                <th class="p-2.5">Tombol &amp; Hak Aksi Sparepart</th>
+                ${SP_ROLES.map(r => `<th class="p-2 text-center">${r}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              ${SP_ACTIONS_META.map(a => `
+                <tr>
+                  <td class="p-2.5 font-semibold">${escapeHtml(a.label)}</td>
+                  ${SP_ROLES.map(r => `
+                    <td class="p-2 text-center">
+                      <input type="checkbox"
+                        ${a.id === 'sp_act_manage_master' ? (r === 'ADMIN' ? 'checked disabled' : 'disabled') : ((state.perms[r]?.spActions || []).includes(a.id) ? 'checked' : '')}
+                        onchange="togglePerm('${r}','spActions','${a.id}',this.checked)"
+                        class="w-4 h-4 accent-[#007799]" />
+                    </td>
+                  `).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  if (typeof window.resetPermsDefault === 'function') {
+    const _origResetSp = window.resetPermsDefault;
+    window.resetPermsDefault = function () {
+      _origResetSp();
+      SP_ROLES.forEach(r => {
+        if (state.perms[r] && DEFAULT_SP_PERMS[r]) {
+          state.perms[r].spMenus = [...DEFAULT_SP_PERMS[r].spMenus];
+          state.perms[r].spActions = [...DEFAULT_SP_PERMS[r].spActions];
+        }
+      });
+      safeSet(KEYS.PERMS, state.perms);
+      if (typeof pushToCloud === 'function') pushToCloud('set_config', { key: 'perms', value: state.perms });
+      renderCurrentView();
+    };
+  }
+
+  // =========================================================================
+  // 8. HOOK NAVIGASI UTAMA, HEADER, BADGE & KUNCI FOKUS INPUT HP
+  // =========================================================================
+  const _origOpenMainSp = openMainModule;
+  openMainModule = function (modId, label) {
+    if (modId === 'sparepart') {
+      navigateTo('sp_menu');
+      spLoadFromSupabase(true);
+      return;
+    }
+    _origOpenMainSp(modId, label);
+  };
+
+  const _origGetBackSp = getBackTarget;
+  getBackTarget = function (v) {
+    if (v === 'sp_menu') return 'home';
+    if (String(v || '').startsWith('sp_')) return 'sp_menu';
+    return _origGetBackSp(v);
+  };
+
+  const _origNavSp = navigateTo;
+  navigateTo = function (view, extra = null) {
+    const v = String(view || '').trim();
+    if (state.currentUser && SP_SUBMENUS_META.some(m => m.id === v) && !canSpMenu(v)) {
+      return showToast('Akses sub-menu Sparepart ini tidak diaktifkan untuk role Anda.', 'error');
+    }
+    return _origNavSp(view, extra);
+  };
+
+  // Lindungi SEMUA halaman sp_* & semua input yang sedang fokus dari auto-rerender 5 detik!
+  const _origIsEditingSp = isUserEditingForm;
+  isUserEditingForm = function () {
+    const v = state.currentView || '';
+    if (v.startsWith('sp_') || isAnyInputFocused()) return true;
+    return _origIsEditingSp();
+  };
+
+  const _origBadgesSp = getAllBadges;
+  getAllBadges = function () {
+    const b = _origBadgesSp();
+    const u = state.currentUser;
+    if (!u) return b;
+    const myName = (u.idUser || '').trim().toLowerCase();
+    const pendingForMeAsSup = (SP.history || []).filter(r =>
+      String(r.supervisorName || '').trim().toLowerCase() === myName &&
+      String(r.status || '').toUpperCase().includes('MENUNGGU')
+    ).length;
+    const failedWaForAdmin = isAdminNS(u) ? (SP.history || []).filter(r => r.waStatus === 'GAGAL').length : 0;
+    b.sparepart = pendingForMeAsSup + failedWaForAdmin;
+    return b;
+  };
+
+  const _origChromeSp = renderChrome;
+  renderChrome = function () {
+    _origChromeSp();
+    if (!state.currentUser) return;
+    const spTitles = {
+      sp_menu: ['Sparepart STD PT Jepang', 'AI Sparepart, Katalog Standar MID & Permintaan Part'],
+      sp_ai: ['AI Sparepart — STD PT Jepang', 'Asisten Pencarian MID & Sparepart Mesin'],
+      sp_catalog: ['Pencarian & Permintaan Sparepart', 'Sparepart STD PT Jepang'],
+      sp_history: ['History Permintaan Sparepart', 'Riwayat & Status Notifikasi WhatsApp'],
+      sp_admin: ['Master & Konfigurasi Sparepart', 'Admin Sparepart STD PT Jepang']
+    };
+    if (spTitles[state.currentView]) {
+      const [t, sub] = spTitles[state.currentView];
+      const back = getBackTarget(state.currentView);
+      document.getElementById('topBarLeft').innerHTML = `
+        <button type="button" onclick="navigateTo('${back}')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('back', 'w-4 h-4')}</button>
+        <button type="button" onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('home', 'w-4 h-4')}</button>
+        <div class="min-w-0 leading-tight pl-1"><div class="font-bold text-sm truncate">${escapeHtml(t)}</div><div class="text-[10px] text-slate-300 truncate">${escapeHtml(sub)}</div></div>
+      `;
+      if (typeof applyBrandLogoToDom === 'function') applyBrandLogoToDom();
+    }
+  };
+
+  const _origRenderSp = renderCurrentView;
+  renderCurrentView = function () {
+    const v = state.currentView || '';
+    const el = document.getElementById('appContainer');
+    if (state.currentUser && v.startsWith('sp_') && el) {
+      if (v === 'sp_menu') el.innerHTML = viewSpLauncher();
+      else if (v === 'sp_ai') el.innerHTML = viewSpAiAssistant();
+      else if (v === 'sp_catalog') el.innerHTML = viewSpCatalogAndRequest();
+      else if (v === 'sp_history') el.innerHTML = viewSpHistory();
+      else if (v === 'sp_admin') el.innerHTML = viewSpAdminConfig();
+      return;
+    }
+    _origRenderSp();
+
+    if (state.currentUser && v === 'admin_panel' && state.adminTab === 'rules' && isAdminNS()) {
+      const container = document.getElementById('appContainer');
+      if (container && !document.getElementById('spRbacTablesBox')) {
+        const resetBtn = container.querySelector('button[onclick*="resetPermsDefault"]');
+        if (resetBtn) resetBtn.insertAdjacentHTML('beforebegin', renderSpRbacMatrixHtml());
+      }
+    }
+  };
+
+  setTimeout(async () => {
+    await spLoadFromSupabase(true);
+    if (SP.config.masterCsvUrl) {
+      spSyncMasterFromGSheet(true);
+    }
+  }, 950);
+})();
