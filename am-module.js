@@ -2854,9 +2854,7 @@
     const isAdmOrStaff = role === 'ADMIN' || role === 'STAFF' || role === 'PLANNER';
     const cards = [
       { id: 'aip_menu', label: 'AI Planning', desc: 'Input jadwal, validasi & generator tiket otomatis', icon: 'cpu', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
-      { id: 'am_admin', label: 'Input Schedule & Generator', desc: 'Upload Planning, Parameter Generator & Nozzle', icon: 'calendar', tint: 'bg-[#EBF4FD] text-[#0A6ED1]', badge: 0, show: isAdmOrStaff },
       { id: 'am_scheduled', label: 'Wadah Jadwal Admin', desc: `Daftar Tiket Terjadwal (${cnt.scheduledFuture} Besok/Mendatang) & Edit Isi`, icon: 'folder', tint: 'bg-[#F2EEFF] text-[#5D36FF]', badge: 0, show: isAdmOrStaff },
-      { id: 'am_standards', label: 'Master Standar & Parameter', desc: 'Setting Poin Cek, Foto Std, Frekuensi & GSheet', icon: 'gear', tint: 'bg-[#ECEFF3] text-[#354A5F]', badge: 0, show: isAdmOrStaff },
       { id: 'am_staff', label: 'Wadah Tiket Staff (Hari Ini)', desc: 'Assign OP/MO, Ganti MO, +Bantuan & Verifikasi', icon: 'users', tint: 'bg-[#FEF3E8] text-[#E9730C]', badge: cnt.staff, show: true },
       { id: 'am_op', label: 'Wadah AM Operator (Hari Ini)', desc: 'Tugas AM Operator Jam Kerja Hari Ini', icon: 'check', tint: 'bg-[#EAF8F0] text-[#107E3E]', badge: cnt.op, show: role !== 'MO' },
       { id: 'am_mo', label: 'Wadah AM MO (Hari Ini)', desc: 'Tugas Dokumentasi Nozzle & Mesin Hari Ini', icon: 'wrench', tint: 'bg-[#E8F7FA] text-[#007799]', badge: cnt.mo, show: role !== 'OPERATOR' },
