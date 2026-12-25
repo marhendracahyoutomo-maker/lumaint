@@ -1,4 +1,4 @@
-// Build: 2026-12-25i Domain-Bypass + 107 Master Parts Preloaded
+// Build: 2026-12-26a Auto-Open Form Modal on Add Part
 // =========================================================================
 // LUMAINT — MODUL SPAREPART STD PT JEPANG (MOBILE-FIRST & ANTI-BLUR FIX)
 // File: sparepart-module.js
@@ -1074,6 +1074,8 @@
       historyWaFilter: 'ALL',
       adminSubTab: 'gsheet', // gsheet | master | supervisors
       masterSearch: '',
+      catalogLimit: 60,
+      masterLimit: 80,
       lastContextMachine: ''
     }
   };
@@ -1430,8 +1432,9 @@
 
   window.spPickFromAiToRequest = function (mid) {
     if (!canSpAction('sp_act_request')) return showToast('Akses pengajuan permintaan dikunci untuk role Anda.', 'error');
-    spAddToCart(mid, true);
+    spAddToCart(mid, true, false);
     navigateTo('sp_catalog');
+    setTimeout(() => spOpenQuickFormModal(), 120);
   };
 
   // =========================================================================
@@ -1470,6 +1473,7 @@
 
   window.spOnCatalogSearch = function (val) {
     SP.ui.searchQuery = val;
+    SP.ui.catalogLimit = 60;
     const clearBtn = document.getElementById('spCatalogClearBtn');
     if (clearBtn) clearBtn.classList.toggle('hidden', !val);
     refreshCatalogPartialDom();
@@ -1489,6 +1493,7 @@
 
   window.spOnMachineFilter = function (val) {
     SP.ui.machineFilter = val;
+    SP.ui.catalogLimit = 60;
     refreshCatalogPartialDom();
   };
 
@@ -1521,11 +1526,97 @@
 
   window.spOnMasterSearch = function (val) {
     SP.ui.masterSearch = val;
+    SP.ui.masterLimit = 80;
     const box = document.getElementById('spAdminMasterResultsBox');
     if (box) box.innerHTML = renderAdminMasterListInnerHtml();
   };
 
-  window.spAddToCart = function (mid, silentRender = false) {
+  window.spOpenQuickFormModal = function () {
+    if (!canSpAction('sp_act_request')) return showToast('Akses pengajuan permintaan dikunci untuk role Anda.', 'error');
+    const modal = document.getElementById('actionModal');
+    const content = document.getElementById('actionModalContent');
+    if (!modal || !content) return;
+
+    const u = state.currentUser || {};
+    const sup = getSupervisorForUser(u);
+    const totalQty = SP.cart.reduce((acc, it) => acc + (Number(it.qty) || 1), 0);
+
+    content.innerHTML = `
+      <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
+        <span class="truncate pr-2">Form Permintaan Sparepart (${SP.cart.length} Item • Qty: ${totalQty})</span>
+        <button type="button" onclick="closeActionModal()" class="px-2 shrink-0">✕</button>
+      </div>
+      <form onsubmit="spSubmitQuickFormModal(event)" class="p-4 space-y-3 text-xs">
+        <div class="bg-[#F8FAFC] border rounded-lg px-3 py-2 text-[11px] flex flex-wrap justify-between gap-2">
+          <span>Pemohon: <strong>${escapeHtml(u.idUser || '-')}</strong> (${escapeHtml(u.grup || '-')})</span>
+          <span>Atasan WA: <strong class="text-brand">${escapeHtml(sup.supervisorName || '-')}</strong></span>
+        </div>
+
+        ${SP.cart.length === 0 ? `
+          <div class="border border-dashed border-[#DDE2E7] rounded-lg p-4 text-center text-[#6A6D70] text-[11px]">
+            Belum ada sparepart dipilih. Tutup form ini dan ketuk <strong>+ Pilih</strong> pada daftar sparepart.
+          </div>
+        ` : `
+          <div class="divide-y border rounded-lg max-h-56 overflow-y-auto bg-white">
+            ${SP.cart.map(it => `
+              <div class="px-3 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 leading-tight">
+                  <div class="font-mono font-bold text-brand text-[10px]">MID: ${escapeHtml(it.mid)}</div>
+                  <div class="font-bold text-[#22262A] text-[11.5px] break-words">${escapeHtml(it.partName)}</div>
+                  <div class="text-[10px] text-[#6A6D70] truncate">${escapeHtml(it.machine || '-')}</div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', -1); spOpenQuickFormModal();" class="w-6 h-6 rounded border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">-</button>
+                  <input type="number" min="1" max="9999" value="${it.qty}"
+                    onchange="spUpdateCartQty('${escapeAttr(it.mid)}', this.value); spOpenQuickFormModal();"
+                    class="sap-input sp-mobile-input w-12 px-1 py-0.5 text-center font-bold tabular-nums text-[11px]" />
+                  <button type="button" onclick="spStepCartQty('${escapeAttr(it.mid)}', 1); spOpenQuickFormModal();" class="w-6 h-6 rounded border bg-[#F8FAFC] font-extrabold text-xs flex items-center justify-center">+</button>
+                  <button type="button" onclick="spRemoveFromCart('${escapeAttr(it.mid)}'); spOpenQuickFormModal();" class="text-[#BB0000] font-bold px-1.5 py-0.5 hover:bg-[#FDECEC] rounded">✕</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+
+        <div>
+          <label class="block font-bold text-[11px] text-[#354A5F] mb-1">Problem / Kendala Permintaan Sparepart *</label>
+          <textarea id="spModalReasonInput" required rows="3"
+            oninput="SP.ui.requestReason=this.value; const side=document.getElementById('spReqReasonInput'); if(side) side.value=this.value;"
+            placeholder="Jelaskan problem / kendala mesin atau alasan permintaan..."
+            class="sap-input sp-mobile-input p-2.5 text-xs">${escapeHtml(SP.ui.requestReason || '')}</textarea>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 pt-1">
+          <button type="submit" ${SP.cart.length === 0 ? 'disabled' : ''}
+            class="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wide shadow ${SP.cart.length === 0 ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-[#107E3E] hover:bg-[#0D6832] text-white'}">
+            Lihat Ringkasan &amp; Ajukan
+          </button>
+          <button type="button" onclick="closeActionModal()"
+            class="py-2.5 px-4 rounded-xl border border-[#BFC6CE] font-bold text-[#354A5F]">
+            + Tambah Part Lagi
+          </button>
+        </div>
+      </form>
+    `;
+    modal.classList.remove('hidden');
+  };
+
+  window.spSubmitQuickFormModal = function (e) {
+    if (e) e.preventDefault();
+    const reasonEl = document.getElementById('spModalReasonInput');
+    if (reasonEl) {
+      SP.ui.requestReason = reasonEl.value.trim();
+      const side = document.getElementById('spReqReasonInput');
+      if (side) side.value = SP.ui.requestReason;
+    }
+    if (!SP.ui.requestReason) {
+      reasonEl?.focus();
+      return showToast('Wajib mengisi problem / kendala permintaan sparepart!', 'error');
+    }
+    spOpenConfirmSummary(null);
+  };
+
+  window.spAddToCart = function (mid, silentRender = false, openFormPopup = true) {
     if (!canSpAction('sp_act_request')) return showToast('Akses pengajuan permintaan dikunci untuk role Anda.', 'error');
     const part = getActiveParts().find(p => String(p.mid) === String(mid));
     if (!part) return showToast('Sparepart tidak ditemukan atau tidak aktif.', 'error');
@@ -1545,6 +1636,9 @@
     spSaveLocal();
     if (!silentRender) refreshCatalogPartialDom();
     showToast(`[MID ${part.mid}] dipilih ke Permintaan Sparepart.`);
+    if (openFormPopup && state.currentView === 'sp_catalog') {
+      spOpenQuickFormModal();
+    }
   };
 
   window.spStepCartQty = function (mid, delta) {
@@ -2514,6 +2608,20 @@
     return { active, filtered };
   }
 
+  window.spLoadMoreCatalog = function (step = 100) {
+    SP.ui.catalogLimit = (Number(SP.ui.catalogLimit) || 60) + step;
+    refreshCatalogPartialDom();
+  };
+  window.spShowAllCatalog = function (total) {
+    SP.ui.catalogLimit = Math.max(total || 10000, 10000);
+    refreshCatalogPartialDom();
+  };
+  window.spLoadMoreMaster = function (step = 120) {
+    SP.ui.masterLimit = (Number(SP.ui.masterLimit) || 80) + step;
+    const box = document.getElementById('spAdminMasterResultsBox');
+    if (box) box.innerHTML = renderAdminMasterListInnerHtml();
+  };
+
   function renderCatalogResultsInnerHtml(filtered) {
     const inCartMap = new Map(SP.cart.map(c => [String(c.mid), c.qty]));
 
@@ -2529,7 +2637,7 @@
     if (SP.ui.viewMode === 'CARD') {
       return `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
-          ${filtered.slice(0, 80).map(p => {
+          ${filtered.slice(0, SP.ui.catalogLimit || 60).map(p => {
             const pickedQty = inCartMap.get(String(p.mid)) || 0;
             return `
               <div class="sap-card rounded-lg px-2.5 py-2 flex items-center gap-2.5 min-w-0 ${pickedQty > 0 ? 'border-[#0A6ED1] bg-[#F5FAFF]' : 'bg-white'}">
@@ -2562,6 +2670,15 @@
             `;
           }).join('')}
         </div>
+        ${filtered.length > (SP.ui.catalogLimit || 60) ? `
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] border rounded-lg px-3 py-2 text-[11px]">
+            <span class="text-[#556B82]">Menampilkan <strong>${Math.min(filtered.length, SP.ui.catalogLimit || 60)}</strong> dari <strong>${filtered.length}</strong> part</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="spLoadMoreCatalog(100)" class="px-3 py-1 rounded-md btn-brand font-bold">↓ Tampilkan 100 Lagi</button>
+              <button type="button" onclick="spShowAllCatalog(${filtered.length})" class="px-2.5 py-1 rounded-md border bg-white text-[#354A5F] font-bold">Semua (${filtered.length})</button>
+            </div>
+          </div>
+        ` : ''}
       `;
     }
 
@@ -2569,7 +2686,7 @@
     return `
       <div class="sap-card rounded-lg overflow-hidden min-w-0">
         <div class="sm:hidden divide-y divide-[#ECEFF3]">
-          ${filtered.slice(0, 100).map(p => {
+          ${filtered.slice(0, SP.ui.catalogLimit || 60).map(p => {
             const pickedQty = inCartMap.get(String(p.mid)) || 0;
             return `
               <div class="px-2.5 py-1.5 flex items-center gap-2 min-w-0 ${pickedQty > 0 ? 'bg-[#F5FAFF]' : 'bg-white'}">
@@ -2598,7 +2715,7 @@
               <tr><th class="py-2 px-2.5">Foto</th><th class="py-2 px-2.5">MID</th><th class="py-2 px-2.5">Nama &amp; Deskripsi</th><th class="py-2 px-2.5">Mesin</th><th class="py-2 px-2.5 text-right">Aksi</th></tr>
             </thead>
             <tbody class="divide-y">
-              ${filtered.slice(0, 120).map(p => {
+              ${filtered.slice(0, SP.ui.catalogLimit || 60).map(p => {
                 const pickedQty = inCartMap.get(String(p.mid)) || 0;
                 return `
                   <tr class="hover:bg-[#F8FAFC]">
@@ -2619,6 +2736,15 @@
             </tbody>
           </table>
         </div>
+        ${filtered.length > (SP.ui.catalogLimit || 60) ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] border-t px-3 py-2 text-[11px]">
+            <span class="text-[#556B82]">Menampilkan <strong>${Math.min(filtered.length, SP.ui.catalogLimit || 60)}</strong> dari <strong>${filtered.length}</strong> part</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="spLoadMoreCatalog(100)" class="px-3 py-1 rounded-md btn-brand font-bold">↓ Tampilkan 100 Lagi</button>
+              <button type="button" onclick="spShowAllCatalog(${filtered.length})" class="px-2.5 py-1 rounded-md border bg-white text-[#354A5F] font-bold">Semua (${filtered.length})</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -2665,7 +2791,7 @@
         <div>
           <label class="block font-bold text-[11px] text-[#354A5F] mb-1">Alasan / Keperluan Permintaan *</label>
           <textarea id="spReqReasonInput" required rows="2"
-            oninput="SP.ui.requestReason=this.value"
+            oninput="SP.ui.requestReason=this.value; const m=document.getElementById('spModalReasonInput'); if(m) m.value=this.value;"
             placeholder="Contoh: Penggantian part aus mesin APL4S 21 8L..."
             class="sap-input sp-mobile-input p-2 text-xs">${escapeHtml(SP.ui.requestReason)}</textarea>
         </div>
@@ -2704,7 +2830,7 @@
     const machineOptions = ['ALL', ...uniqMachines];
 
     return wrapSparepartShell('sp_catalog', `
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start min-w-0">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start min-w-0 w-full">
         <!-- Kolom Kiri: Toolbar Pencarian 1 Blok Ringkas + Daftar Part -->
         <div class="lg:col-span-8 space-y-2 min-w-0 w-full">
           <div class="sap-card rounded-lg p-2.5 space-y-1.5 min-w-0">
@@ -2944,7 +3070,7 @@
 
     return `
       <div class="md:hidden divide-y border rounded-lg bg-white overflow-hidden">
-        ${filteredMaster.slice(0, 100).map(({ p, idx }) => {
+        ${filteredMaster.slice(0, SP.ui.masterLimit || 80).map(({ p, idx }) => {
           const isDup = (SP.config.duplicateMids || []).includes(p.mid);
           return `
             <div class="px-2.5 py-1.5 flex items-center gap-2 min-w-0 ${isDup ? 'bg-[#FDECEC]/40' : ''}">
@@ -2969,7 +3095,7 @@
             <tr><th class="py-2 px-2.5">Foto</th><th class="py-2 px-2.5">MID</th><th class="py-2 px-2.5">Nama Part &amp; Deskripsi</th><th class="py-2 px-2.5">Mesin</th><th class="py-2 px-2.5">Status</th><th class="py-2 px-2.5 text-right">Aksi</th></tr>
           </thead>
           <tbody class="divide-y">
-            ${filteredMaster.slice(0, 150).map(({ p, idx }) => {
+            ${filteredMaster.slice(0, SP.ui.masterLimit || 80).map(({ p, idx }) => {
               const isDup = (SP.config.duplicateMids || []).includes(p.mid);
               return `
                 <tr class="hover:bg-[#F8FAFC] ${isDup ? 'bg-[#FDECEC]/50' : ''}">
