@@ -1,3 +1,4 @@
+// Build: 2026-12-25i Domain-Bypass + 107 Master Parts Preloaded
 // =========================================================================
 // LUMAINT — MODUL SPAREPART STD PT JEPANG (MOBILE-FIRST & ANTI-BLUR FIX)
 // File: sparepart-module.js
@@ -94,15 +95,863 @@
   };
 
   const DEFAULT_MASTER_PARTS = [
-    { mid: '18041027', partName: '19030015 Mim Rotary Valve Hsg APL-4S 6Ln', description: 'Untuk housing rotary 6 line', machine: 'APL4S 31 6L', photoUrl: '', status: 'AKTIF' },
-    { mid: '18041028', partName: '19030016 Mim Rotary Valve Hsg APL-4S 8Ln', description: 'Untuk housing rotary 8 line', machine: 'APL4S 21 8L; APL4S 22 8L; APL4S 23 8L; APL4S 25 8L', photoUrl: '', status: 'AKTIF' },
-    { mid: '18041029', partName: '19030017 Mim Rotary Valve Hsg APL-4S 12L', description: 'Untuk housing rotary APLS 12 line', machine: 'APL4S 12L', photoUrl: '', status: 'AKTIF' },
-    { mid: '18031281', partName: 'Valve Shaft 50x80mm Brs', description: 'Untuk rotary APK filling', machine: 'APK 18; APK 23; AR60PM2 18; AR60P 23', photoUrl: '', status: 'AKTIF' },
-    { mid: '18040824', partName: '19016019 Mim Part As Rotary Apls 12 Line', description: 'Untuk as rotary APLS 12 line sok teflon', machine: 'APL4S 12L', photoUrl: '', status: 'AKTIF' },
-    { mid: '18014733', partName: 'Nut M16 2mm Ss Pass R', description: 'Untuk mur pompa APL4S 20mm', machine: 'APL4S 21 8L; APL4S 25 8L', photoUrl: '', status: 'AKTIF' },
-    { mid: '18013259', partName: 'Lock Nut 5mm', description: 'Untuk penjepit mesin APK', machine: 'APK 18; APK 23', photoUrl: '', status: 'AKTIF' },
-    { mid: '18003458', partName: 'Pan Bolt M5 0.8mm 10mm Ss304 Cr Ftr', description: 'Baut standar Carton Sealer 3M', machine: '3M; CARTON SEALER', photoUrl: '', status: 'AKTIF' }
-  ];
+    {
+        "mid": "18041027",
+        "partName": "19030015 Mim Rotary Valve Hsg APL-4S 6Ln",
+        "description": "untuk housing rotary 6 line",
+        "machine": "APL-4S 6L; APL4S 31 6L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19030015.GAMBAR.045816.jpg&appVersion=1.000044&signature=774f78ed04dc4617c1e7019523a89e7e65e5858dfd86d1ce4fbcc85abdeef3b2",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041028",
+        "partName": "19030016 Mim Rotary Valve Hsg APL-4S 8Ln",
+        "description": "untuk housing rotary 8 line",
+        "machine": "APL-4S 8L; APL4S 21 8L; APL4S 22 8L; APL4S 23 8L; APL4S 25 8L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19030016.GAMBAR.050616.jpg&appVersion=1.000044&signature=a1f7506f4264bcc2dc94ca3c84d31be17282389f13023a074438c832ef141f7f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041029",
+        "partName": "19030017 Mim Rotary Valve Hsg APL-4S 12L",
+        "description": "Untuk housing rotary apls 12 line",
+        "machine": "APL-4S 12L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19030017.GAMBAR.050910.jpg&appVersion=1.000044&signature=71e277bfeca12fda1ab532761e14f1c1066663d11d44119000bcd807c21cd2d9",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18031281",
+        "partName": "Valve Shaft 50x80mm Brs",
+        "description": "untuk rotary apk",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19008272.GAMBAR.140347.jpg&appVersion=1.000044&signature=ac5aa8016afaa3511034fdd1b6c413b65201f340aa8d05853cbadd79a92c8768",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18040824",
+        "partName": "19016019 Mim Part As Rotary Apls 12 Line",
+        "description": "UNTUK AS ROTARY APLS 12 LINE SOK TEFLON",
+        "machine": "APL-4S 12L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18040824.GAMBAR.004608.jpg&appVersion=1.000044&signature=4c8781caede9b847f57c438a68707cf63fbddcdf78ad0372582e283fa95a3e38",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035796",
+        "partName": "Ring Plat 3Mm Ss",
+        "description": "umum",
+        "machine": "3M; CARTON SEALER",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004280.GAMBAR.214601.jpg&appVersion=1.000044&signature=b8f39b82e2f3359d6877c8a0d01ae3fe9027b1277c107e17a984f823c9b44f7a",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035753",
+        "partName": "Ring Plat 4Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004281.GAMBAR.214722.jpg&appVersion=1.000044&signature=cece93b613cda7c6e50c078d6eda7e927310ec76ea724c573a1a8a50103bc2ad",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035755",
+        "partName": "Ring Plat 5Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004282.GAMBAR.214737.jpg&appVersion=1.000044&signature=151e97fff16afb8390d1548904b15ec8f886a47a8c422360b8f1580276b45515",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035756",
+        "partName": "Ring Plat 6Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19004283.GAMBAR.211843.jpg&appVersion=1.000044&signature=df82c3f63f86d48839a4a3d2dba630e7b75454fee716e05cb4226ac288f63648",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035757",
+        "partName": "Ring Plat 8Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004284.GAMBAR.214801.jpg&appVersion=1.000044&signature=1c6c44ee03e537ec0b536e0821ce4469f7a00b5030d98d05874c24c496594575",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035745",
+        "partName": "Ring Plat 10Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004275.GAMBAR.214811.jpg&appVersion=1.000044&signature=5521f525ad073de39b576765fc4998e8e98203cd1f38e0f568d738e06713916c",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035747",
+        "partName": "Ring Plat 12Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004276.GAMBAR.214820.jpg&appVersion=1.000044&signature=3be0340d68a01848abfe7eff358a2bfdfa11036574364780a164eb8e2aed6017",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035748",
+        "partName": "Ring Plat 14Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004277.GAMBAR.214828.jpg&appVersion=1.000044&signature=95eea2e53947d72a86cc7e410ae6cc12a5f7412f8888224f18a695ca4fc1d0ef",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035749",
+        "partName": "Ring Plat 16Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004278.GAMBAR.214837.jpg&appVersion=1.000044&signature=4956dfc22078dd8aec5fef888c21835abe2530996c8ac0d50facbfc9db60be4e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035751",
+        "partName": "Ring Plat 20Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004279.GAMBAR.214846.jpg&appVersion=1.000044&signature=5039f22430d0dd6ff417942f71224940f47ed3d760f466eae84e484c5e17e5ce",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035718",
+        "partName": "Ring Per 4Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004257.GAMBAR.214854.jpg&appVersion=1.000044&signature=bde13d56ece34377fe37965e577a60f2a56e20538253ed1d259db4e4a867cfdc",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035710",
+        "partName": "Ring Per 5Mm Ss304",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004258.GAMBAR.214904.jpg&appVersion=1.000044&signature=8620a44c3b4bf210c641084084254479abadb902b395cd5c27b1472dbb7d9164",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035712",
+        "partName": "Ring Per 6Mm Ss304",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004259.GAMBAR.012417.jpg&appVersion=1.000044&signature=4b8f2237e28f5e4120370d546c0c72b64d8b1ab466b8cb6b84bcaaa14dcfa761",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035714",
+        "partName": "Ring Per 8Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004260.GAMBAR.012514.jpg&appVersion=1.000044&signature=a6174a424a6bc0df7b36f10557e688f82d7cadeb758d400447236e86d8a1d527",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035708",
+        "partName": "Ring Per 10Mm Ss304",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004254.GAMBAR.012532.jpg&appVersion=1.000044&signature=d8d493c13d3d7bf362a1b86a5a96957a73cd711e3fb85ed1c1122c2a60fd29f6",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035720",
+        "partName": "Ring Per 12Mm Ss304",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004255.GAMBAR.012541.jpg&appVersion=1.000044&signature=39a7095fcc7a589943db15fe31601c785b449fff05608570d622e637d8a7367c",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18035716",
+        "partName": "Ring Per 16Mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004256.GAMBAR.012613.jpg&appVersion=1.000044&signature=9171f528a489c415d5f0b957f9f8645d93339371067b75b3dcf7a62fad2400b0",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014757",
+        "partName": "Nut M3 0.5mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19021715.GAMBAR.012637.jpg&appVersion=1.000044&signature=dd15fb83e0f9695b9dbdeddea969b77d57ad57bb660c8d53ee41344615fb71c5",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014759",
+        "partName": "Nut M4 0.7mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19007248.GAMBAR.214201.jpg&appVersion=1.000044&signature=3d12ea5455fe9970c632aeb7e5a1ca4116fb6b122b59f818106324352a75f7d2",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014770",
+        "partName": "Nut M5 0.8mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F772.Gambar.123946.jpg&appVersion=1.000044&signature=2491bcd72ae67c0bf7c810573656c47912c0a60d642339a38cc16f36ce55db2a",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014773",
+        "partName": "Nut M6 1mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003186.GAMBAR.012701.jpg&appVersion=1.000044&signature=ecd1c3e06980f8dcba7e8653fafe1129e08bc501cb7f69c37423b175c33679bd",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014780",
+        "partName": "Nut M8 1.25mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003187.GAMBAR.012748.jpg&appVersion=1.000044&signature=1d85eaaf26c7bacb9a27cc81b3a9bd0fbfe804eac7110929441a6c9eccd2899d",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014717",
+        "partName": "Nut M10 1.5mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003178.GAMBAR.012803.jpg&appVersion=1.000044&signature=18ed11b0fb55934cf933fb779d781158192e3f4422439a0cb0afd6409410d294",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014724",
+        "partName": "Nut M12 1.75mm Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003179.GAMBAR.012832.jpg&appVersion=1.000044&signature=2485db46a8ecf60edfc2c949183304120f131269769954f9d52e8c4e4684cedd",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014730",
+        "partName": "Nut M14 2mm Stl Hdg R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19003155.GAMBAR.061229.jpg&appVersion=1.000044&signature=7e7b661bb60d2904b60271aba67a590e8c9b2fa4fa7007291decd0009bd09634",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014761",
+        "partName": "Nut 5/16in 18tpiTpi Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003184.GAMBAR.012911.jpg&appVersion=1.000044&signature=167ce2d4b7882227018f3093ad122e86853fe4cec02684a637100ca49a6a39ee",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014733",
+        "partName": "Nut M16 2mm Ss Pass R",
+        "description": "Untuk mur pompa apl4s 20mm",
+        "machine": "APL-4S",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19003180.GAMBAR.012931.jpg&appVersion=1.000044&signature=a0fc82a35f8d4b4983958abebc028456683f573384ffc94766ffb8a924f8e871",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014764",
+        "partName": "Nut 5/8in 11tpiTpi Ss Pass R",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19014852.GAMBAR.145147.jpg&appVersion=1.000044&signature=b9eb2bac0d7834d86069d07cc18384e11f8e9e22d1f034ed4792dbe9406d2d9e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014746",
+        "partName": "Nut M24 3mm Ss R",
+        "description": "Untuk mesin apls",
+        "machine": "APL-4S",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19019858.GAMBAR.021627.jpg&appVersion=1.000044&signature=b92bdf085a12352a6db4866858c40a14f49c2d3b14ecd575cb4a284d0aa4d1f0",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18013259",
+        "partName": "Lock Nut 5mm",
+        "description": "untuk penjepit apk",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19015018.GAMBAR.021643.jpg&appVersion=1.000044&signature=59263c2263141d09df444795a74e05909a0542a151566dddc7365d4ae3adbbe3",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014772",
+        "partName": "Lock Nut Ss M6 1mm",
+        "description": "untuk penjepit apk",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19015056.GAMBAR.021701.jpg&appVersion=1.000044&signature=d57c4c2d1983b84a05a94331b9edb8cb5c03874d3c6c2b807f093a597171eab3",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18013258",
+        "partName": "Lock Nut 8mm",
+        "description": "untuk penjepit apk",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19007651.GAMBAR.021723.jpg&appVersion=1.000044&signature=6af1619965d1877f1d8f17f78d08eaed6dbe86992acf4471fade4ee1e2a2971f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18014788",
+        "partName": "Nut Acorn M8 1.25mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19007652.GAMBAR.211635.jpg&appVersion=1.000044&signature=046494e23bda78f44f2714a2117db3c48ebec3a65202bed783ff1649ddc980dc",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003717",
+        "partName": "Flat Bolt M3 0.5mm 8mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000441.GAMBAR.211726.jpg&appVersion=1.000044&signature=d3e9bd884c2c865c7f7d3a39012e0c3650fb8e3901227d77a770c5887f64def1",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002735",
+        "partName": "Pan Bolt M3 0.5mm 15mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000438.GAMBAR.211832.jpg&appVersion=1.000044&signature=fe983f5245cb9dcb2eccced1712f999efdf0a05c1c698393afa3aab7ba32110f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002738",
+        "partName": "Pan Bolt M3 0.5mm 20mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000439.GAMBAR.211925.jpg&appVersion=1.000044&signature=97a1af8d4064b46759ac0d42ff1f39ff15e119eba2699c699086164c96e922dd",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18056684",
+        "partName": "Bolt Jf M4 8mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000444.GAMBAR.212014.jpg&appVersion=1.000044&signature=2dbe0e0d9c8fa46bde900842248efa1779830f00d8e1c5941f02ddbfc0cabb34",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002741",
+        "partName": "Pan Bolt M4 0.7mm 10mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000442.GAMBAR.212056.jpg&appVersion=1.000044&signature=2ecc290298245bd450b33a012dfebf2c6b2e10d26356930f696bc404e8440f6b",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002744",
+        "partName": "Pan Bolt M4 0.7mm 20mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000443.GAMBAR.212129.jpg&appVersion=1.000044&signature=9372d10a9a7e3eeb79f253a87639114cca0ef2097bd9875928b94e9ae560f151",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003458",
+        "partName": "Pan Bolt M5 0.8mm 10mm Ss304 Cr Ftr",
+        "description": "Baut Carton Sealer",
+        "machine": "3M; CARTON SEALER",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19007064.GAMBAR.212444.jpg&appVersion=1.000044&signature=01adbbdacff614b7b324d07f8cf1abf10f87a4f78124db3b008065e1306a89d5",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002747",
+        "partName": "Pan Bolt M5 0.8mm 15mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000445.GAMBAR.212527.jpg&appVersion=1.000044&signature=ac2e3037b02e554a4f42fd7bc9a39b43996f7057934b9de6fc23563299edf843",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002750",
+        "partName": "Bolt JF M5 0.8mm 20mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000446.GAMBAR.212610.jpg&appVersion=1.000044&signature=c21b00a0714c6d5e14370e33c46b39cdc453ecf00b1f487f92945597edad3bb8",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002753",
+        "partName": "Bolt JF M6 1mm 10mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000447.GAMBAR.212644.jpg&appVersion=1.000044&signature=b8bad48a93b578641ac516b08cfdf9f8999c1be9b7067b59e8167b018ef61d54",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002756",
+        "partName": "Pan Bolt M6 1mm 15mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000448.GAMBAR.212722.jpg&appVersion=1.000044&signature=93170a9a34651413a49bac4d5a39589a4087ab4edbd95292dc5b02a05e9217bc",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003362",
+        "partName": "Flat Bolt M6 1mm 20mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000449.GAMBAR.213407.jpg&appVersion=1.000044&signature=eab305ae3f1bb601b7eccd6c248cdc26e13ae1db4fbc6e684b31e32281988d25",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003455",
+        "partName": "Pan Bolt M8 1.25mm 20mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19006838.GAMBAR.213525.jpg&appVersion=1.000044&signature=7bbfc04d1809c8ff04b7df6697acc9e22133e277081b9de31d948c7edc45df08",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003822",
+        "partName": "Soc Bolt M3 0.5mm 10mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000599.GAMBAR.213638.jpg&appVersion=1.000044&signature=f306b2749fdd26727276f23959d34e9cf0fdd16a50d97c03c1124edabe76fcc2",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003824",
+        "partName": "Soc Bolt M4 0.7mm 12mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000600.GAMBAR.214108.jpg&appVersion=1.000044&signature=449489439c6612ca79109f7c9af14e041ac1f75b51c2f40c059a171a78a450ab",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003826",
+        "partName": "Soc Bolt M5 0.8mm 10mm Ss304 Cr Ftr",
+        "description": "Baut Carton Sealer, Baut Tape Head",
+        "machine": "3M; CARTON SEALER",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000601.GAMBAR.214138.jpg&appVersion=1.000044&signature=78046f0daaa6fb22bda9d401c59db951dcd20bfd02bbddf777b3ee07d77fc099",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003827",
+        "partName": "Cts Bolt Ss304 M6 1x10mm Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000602.GAMBAR.214216.jpg&appVersion=1.000044&signature=38dea583316f69464465bafd6edc37d6e08372a36ca39d0eab0e4fb7534ed1c3",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18056671",
+        "partName": "Soc Bolt Jf M6 25mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000603.GAMBAR.214504.jpg&appVersion=1.000044&signature=4ca05d9b61d815074a6338cf02ac0326e26f4bf55adba53e24fd7b009c95995a",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003829",
+        "partName": "Soc Bolt M8 1.25mm 15mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000604.GAMBAR.214537.jpg&appVersion=1.000044&signature=7ec85815c9c148af98f6ca17713f0d29fef8e1eff92db51bce67037e2dbec271",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18006459",
+        "partName": "Belt Lacing (Kuku Mcn) Glv No.15",
+        "description": "Part Conveyor Belt, Conveyor Belt APK",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002726.GAMBAR.032733.jpg&appVersion=1.000044&signature=6bf0812f375750953bf82d37ee75f835f1fe2aa5f84ab35e47b687ff9c72786b",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18006453",
+        "partName": "Belt Lacing (Kuku Mcn) Ss x300mm Tiger",
+        "description": "Part Conveyor Belt, Conveyor Belt APK",
+        "machine": "APK; AR60PM2 18; AR60P 23",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002727.GAMBAR.032750.jpg&appVersion=1.000044&signature=58633f263a6da63b57fd547162ed8ab2f93d53181c11de354423c7437ede5ea9",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000208",
+        "partName": "Amplas Gerinda A80 4in",
+        "description": "Mata gerinda amplas",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18000208.GAMBAR.172412.jpg&appVersion=1.000044&signature=188b8176808eba1fd12eb3a5ba367e89b2cb5fe0fe2bf2282c677cd52d1a9893",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18011222",
+        "partName": "Grind Whl Rnd 4In 6Mm",
+        "description": "Mata Gerinda batu",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18011222.GAMBAR.172346.jpg&appVersion=1.000044&signature=30ae3660af577d1349a49c464ea620acec70c33265f00e4e85dd720bf5f7a1ad",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18011226",
+        "partName": "Grind Whl Btl Cyl 1In 6Mm",
+        "description": "Mata Gerinda Botol",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19000403.GAMBAR.032840.jpg&appVersion=1.000044&signature=9e3cfa8567cadfeb92345cd685e4767194dcb4f7cb00a17355ea42114ff21317",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18011244",
+        "partName": "Grind Whl Strght 4In 3/16In Wa60sbf",
+        "description": "Mata Gerinda cutting",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19016610.GAMBAR.032911.jpg&appVersion=1.000044&signature=48f25f32c5b99be3086e57200d3ae8a088dd375ba650f745f76abac21b9f89a8",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18009570",
+        "partName": "Wire Cup Brush 4in",
+        "description": "Mata Gerinda Brush",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F15000530.GAMBAR.032934.jpg&appVersion=1.000044&signature=457abce898dda5f52553b63da2d719f2ca95dd4d41c928b4a8d31c7c84bd0eb6",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18030215",
+        "partName": "Air Gun Dg-10 Stedic",
+        "description": "untuk air gun apls",
+        "machine": "APL-4S",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F864.Gambar.214701.jpg&appVersion=1.000044&signature=5cea7eceff6ad1f8e4ee2171ca25374779cff6876c7c2fc7ed18024fa058b2a0",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000080",
+        "partName": "Lem Pvc Astm D2564 Isarplas 45G",
+        "description": "Lem PVC",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F865.Gambar.214715.jpg&appVersion=1.000044&signature=172ef788c0405a797e913ee8b42609ed812f7d77203bb2b81705aed86b8928c1",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18011756",
+        "partName": "Scrapper 2in",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002581.GAMBAR.033017.jpg&appVersion=1.000044&signature=0f022c9934e1849b5a6875587e6df1926297833b0ea9729b784d236ea8a1af77",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18027116",
+        "partName": "Kuas 2In",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002719.GAMBAR.033037.jpg&appVersion=1.000044&signature=0a1094e0e7df079ddc69a052883a9e56a686c727a50239c98394a013025d0315",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000029",
+        "partName": "Lem Pvc Isarplas 400G",
+        "description": "Lem PVC",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19023604.GAMBAR.033056.jpg&appVersion=1.000044&signature=0521bf745db41730b88aa07bb90d7bc0f5e1bf444a226c442d30eb266fc58fde",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000025",
+        "partName": "Lem Besi Dextone 24G",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002897.GAMBAR.033115.jpg&appVersion=1.000044&signature=18dae89bbc722685355d8a6fa7bb4357e10b409a9538506183348478f005ad92",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000079",
+        "partName": "Lem Power Glue 5Ml",
+        "description": "pelabelan label identitas ember mixing",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002903.GAMBAR.033144.jpg&appVersion=1.000044&signature=6f79e7c840eacdc57c5158bf0d9198cebf65e09f41c91e7202bc80b855a23b02",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000157",
+        "partName": "Seal Tape Ptfe Super Fuji",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19004418.GAMBAR.033207.jpg&appVersion=1.000044&signature=a006a75d057e7f98700330f411efefa609fd8a4cb4a701adf43e9705b19daae8",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000043",
+        "partName": "Lem Silicone T650 Dextone 70G Red",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19020182.GAMBAR.033230.jpg&appVersion=1.000044&signature=41a593724381705f37f1df4513f99f1b69dca90b2ccf604efcd22b09d2899d1f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000037",
+        "partName": "Lem 271 Loctite 50Ml",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19012239.GAMBAR.033249.jpg&appVersion=1.000044&signature=9678aeb75e5d5a51e95ebd39a8fe47df4a52335c6c8f9222fa0e52fc4b919a77",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000152",
+        "partName": "Tape 973ul-S 1In Nitto",
+        "description": "untuk heater",
+        "machine": "SEALING / HEATER",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19002552.GAMBAR.033340.jpg&appVersion=1.000044&signature=eedaec04299b7b2119ec7730cd983ff2f932e415d059695721370f961e37616e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000153",
+        "partName": "Tape Listrik Pvc 3/4In Nitto",
+        "description": "Solasi, Isolasi",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F18002355.GAMBAR.033421.jpg&appVersion=1.000044&signature=948bb869a582557a56acd36acb8ed4d644300252450c07de403e7c7b6807d3b1",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000148",
+        "partName": "Tape Listrik Pvc Kecil Unibel",
+        "description": "Solasi, Isolasi",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F18000466.GAMBAR.033504.jpg&appVersion=1.000044&signature=18c3268e3a330e8993ab7d8d79048c4d5ba3b2bdee3d9417cc378b216df21bd4",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000166",
+        "partName": "Double Tape Foam Green 1In Nippon",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19012145.GAMBAR.033525.jpg&appVersion=1.000044&signature=8f34338ef4de87f1dc93528c8da8689487e1aa273a2f5cc774aa44c4468b57cf",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000090",
+        "partName": "Lem 243 Loctite 50Ml",
+        "description": "untuk wet wipes",
+        "machine": "WET WIPES",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19019250.GAMBAR.215057.jpg&appVersion=1.000044&signature=c1910bfa27ba2817aa3df6ace33f8d87c0febae95416f56c6d17d46c30c59b18",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000223",
+        "partName": "Amplas 1000 Nikken",
+        "description": "Untuk pemakaian umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19024832.GAMBAR.033551.jpg&appVersion=1.000044&signature=5f93f76818188dcc852a3626713c4a3ee050ed68547a53ff8a30eed7c1f49050",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000209",
+        "partName": "Amplas 2",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18000209.GAMBAR.174705.jpg&appVersion=1.000044&signature=b5a096d9702744fe4a4ed8ed2f1e9c9c6d9525969d03efedf8cf6373b2ec516b",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000069",
+        "partName": "Lem Aibon 300G",
+        "description": "untuk mesin apls dan apk",
+        "machine": "APL-4S; APK",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19002894.GAMBAR.072858.jpg&appVersion=1.000044&signature=ab65d7ca576cd1bbd16af7fde22f3bb6344013612dba3adbc4774637e6353f2b",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000204",
+        "partName": "Amplas 220 Nikken",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18000204.GAMBAR.174826.jpg&appVersion=1.000044&signature=0edfdbaa5213705f811d62ce47393cb784e80ca960da62c483041543b071de08",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18000087",
+        "partName": "Lem 201 Aron 2G",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19012745.GAMBAR.034204.jpg&appVersion=1.000044&signature=71510aeec539cb290857827491acab806831f480266c587518e00d2bab5b2ff3",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18042809",
+        "partName": "Kain 400 Mess Lbr 156cm Nylon",
+        "description": "export",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F907.Gambar.115518.jpg&appVersion=1.000044&signature=08ed5f19c452cf18ec9910789479c414a92f9fb22a1c384a1758a533aec06187",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18042810",
+        "partName": "Kain 60 Mess Lbr 156cm Nylon",
+        "description": "untuk mixing cpkb",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F908.Gambar.115532.jpg&appVersion=1.000044&signature=4bd9bb3c5fdaa41a539dafdf5054c81b216f697e608bc82821bc6985e640fcf6",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18051159",
+        "partName": "Filter Cartridge 20in 5 Micron",
+        "description": "Filter mixing pemutih",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F909.Gambar.115607.jpg&appVersion=1.000044&signature=212a9823e5ba6fceb41137b96b7a42f0c2f4de8170d9db3a3864760639f8b16a",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18051355",
+        "partName": "Filter Bag 33x28x15 Mesh 60",
+        "description": "Filter Topi Mixing Mesh 60",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F910.Gambar.115650.jpg&appVersion=1.000044&signature=6f9dbb26362c43211a7f271b0b82c8ed23459ffdf3071034599b7c90d327c49e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18051145",
+        "partName": "Filter Bag 33x28x15 Mesh 40",
+        "description": "Filter Topi Mixing",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F911.Gambar.115705.jpg&appVersion=1.000044&signature=1b713405605a4a120f47e38c57912d0ed56e5272858ba124a20642d6de2b7e10",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18043759",
+        "partName": "Filter Bag 33x28x15",
+        "description": "Filter Topi Mixing",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F912.Gambar.115720.jpg&appVersion=1.000044&signature=f912f47f93f781fec91456e125b0d6d7a24d23d20727e00a311ad549b59d349f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18050848",
+        "partName": "Filter Bag 33x28x15 Mesh100",
+        "description": "Filter Topi Mixing",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=MAPPING_Images%2F19034249.GAMBAR.013517.jpg&appVersion=1.000044&signature=6ece5f14b60b3f63680c776dffa639d6f7effe54ec2425bec74a085f1bed1fad",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18051828",
+        "partName": "Filter Bag 33x28x15 Mesh400",
+        "description": "Untuk saring sfg luxury",
+        "machine": "MIXING",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19037993.GAMBAR.134643.jpg&appVersion=1.000044&signature=9cb3d3925f61450d15b6e5e5993ddcd69dceb65ff07a0f4b2b1ad91696843ca2",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041129",
+        "partName": "19034503 Mim Part As Rotary Valve Apl4s",
+        "description": "Rotari mesin APL4S 8L",
+        "machine": "APL-4S 8L; APL4S 21 8L; APL4S 22 8L; APL4S 23 8L; APL4S 25 8L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19034503.GAMBAR.055013.jpg&appVersion=1.000044&signature=e03f12866200a12ad3db673458572170b04557491b0e8688f5adcf3ee42b95ca",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041157",
+        "partName": "19035159 Mim Part As Rotary Valve Ast-4s",
+        "description": "Rotari mesin 16L",
+        "machine": "APL-4S 6L; APL4S 31 6L",
+        "photoUrl": "",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041265",
+        "partName": "19039046 Mim Part As Rotary Apl4s 6l Car",
+        "description": "Rotary mesin APL4S 6L JUMBO",
+        "machine": "APL-4S 6L; APL4S 31 6L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19039046.GAMBAR.060105.jpg&appVersion=1.000044&signature=eb74b9baedf2f3f948630f5b3d07993ebfeb557ac1c777e79835fb54cb2905ed",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18041267",
+        "partName": "19039044 Mim Part As Rotary Apl4s 8l Car",
+        "description": "Rotary mesin APL4S 8L carbon",
+        "machine": "APL-4S 8L; APL4S 21 8L; APL4S 22 8L; APL4S 23 8L; APL4S 25 8L",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F18041267.GAMBAR.165111.jpg&appVersion=1.000044&signature=68496c32fc6db449d79d822262bdedc02eef6003cd56773b1d6176c1f11b512a",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003556",
+        "partName": "Pan Bolt M3 0.5mm 15mm Alloy Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000452.GAMBAR.214640.jpg&appVersion=1.000044&signature=29cbdfa95372a3e6489a331a8b568b0784aa9b4116a1ff97e22420a8517c575e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003562",
+        "partName": "Pan Bolt M3 0.5mm 40mm Alloy Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000456.GAMBAR.214713.jpg&appVersion=1.000044&signature=c73d396a5df36171e21a8327e77fbc5e4b51df7f2c3e396f16d994bdadd6a808",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003719",
+        "partName": "Pan Bolt M4 0.7mm 8mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19008105.GAMBAR.214813.jpg&appVersion=1.000044&signature=ff779650aef8f2a1b205e38b9a73c5043b3faccc405784b0b244aa68c4be84f9",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002765",
+        "partName": "Pan Bolt M4 0.7mm 15mm Ni Ftr",
+        "description": "Untuk adjuster lakban carton sealer",
+        "machine": "3M; CARTON SEALER",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000458.GAMBAR.215244.jpg&appVersion=1.000044&signature=1f5ba13adfc6dadbc02c06dc5d5cb9f334223981ed5d43b583c48816c856e959",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002786",
+        "partName": "Pan Bolt M5 0.8mm 10mm Cr Ftr",
+        "description": "untuk act valve huituo liq 2",
+        "machine": "HUITUO 01",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000475.GAMBAR.215311.jpg&appVersion=1.000044&signature=e3b867ebc80c931a7dd7786782e1dc28dfcd1fb963074af75b69f28ea8eab67f",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18056657",
+        "partName": "Bolt Jp M5 20mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000476.GAMBAR.215340.jpg&appVersion=1.000044&signature=9b6d71e0241f9c8488d11ea6d55789e5aee4f8603725233bcfca886e79891960",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18056658",
+        "partName": "Bolt Jp M6 10mm Ss",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000477.GAMBAR.215406.jpg&appVersion=1.000044&signature=546b735107d786e7677c159f205c75ff4b2d330a5460098241eebe38037d3405",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003851",
+        "partName": "Soc Bolt M3 0.5mm 8mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19006839.GAMBAR.215501.jpg&appVersion=1.000044&signature=cd7806ee4139d1015828bd808f2d6e43ac4f4f22fd770105847311a616e3e81c",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18003503",
+        "partName": "Soc Bolt M3 0.5mm 20mm Ss304 Cr Ftr",
+        "description": "untuk embos tanggalan",
+        "machine": "CODING / EMBOSS",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19015800.GAMBAR.215533.jpg&appVersion=1.000044&signature=d98be70b5532ae79edf81c972df18c134279fb5590ab6c5f9606e7e7c89b1621",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002950",
+        "partName": "Soc Bolt M4 0.7mm 10mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000617.GAMBAR.215607.jpg&appVersion=1.000044&signature=59d67910a4f944bdcd94dc210d5f57176f027a16290d04d6a783df443bf5419e",
+        "status": "AKTIF"
+    },
+    {
+        "mid": "18002953",
+        "partName": "Soc Bolt M4 0.7mm 15mm Ss304 Cr Ftr",
+        "description": "umum",
+        "machine": "UMUM",
+        "photoUrl": "https://www.appsheet.com/image/getimageurl?appName=DAILYREPORTADMING003S4HANA-172148482&tableName=E-CATALOG&fileName=SO%20INTERNAL_Images%2F19000618.GAMBAR.215625.jpg&appVersion=1.000044&signature=6a0494e088a1b432e3f1622260e776cb19e09d3d0badcfb84ac4ac31104fd481",
+        "status": "AKTIF"
+    }
+];
 
   const DEFAULT_SP_CONFIG = {
     masterCsvUrl: 'https://docs.google.com/spreadsheets/d/13FA33x3ZTSSX9TifwakloaKgks4LXOlUVZywsarKm6o/edit?usp=drive_web',
@@ -189,7 +1038,16 @@
   }
 
   window.SP = {
-    master: (safeGet(SP_KEYS.MASTER, DEFAULT_MASTER_PARTS) || []).map(normalizePartRow),
+    master: (() => {
+      const saved = safeGet(SP_KEYS.MASTER, null);
+      if (!Array.isArray(saved) || (saved.length <= 8 && !safeGet('lumaint_sp_master_v107_seeded', false))) {
+        safeSet('lumaint_sp_master_v107_seeded', true);
+        const full = DEFAULT_MASTER_PARTS.map(normalizePartRow);
+        safeSet(SP_KEYS.MASTER, full);
+        return full;
+      }
+      return saved.map(normalizePartRow);
+    })(),
     history: safeGet(SP_KEYS.HISTORY, []),
     config: (() => {
       const saved = safeGet(SP_KEYS.CONFIG, {}) || {};
@@ -1123,85 +1981,158 @@
     return u;
   }
 
+  function parseMasterRowsToParts(rows) {
+    if (!Array.isArray(rows) || rows.length < 2) {
+      throw new Error('Data kosong atau kurang dari 2 baris.');
+    }
+    const hdr = rows[0].map(h => String(h ?? '').toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/^_+|_+$/g, ''));
+    const findCol = (...candidates) => hdr.findIndex(h => candidates.includes(h));
+
+    const idxMid = findCol('MID', 'KODE_MID', 'MATERIAL_ID', 'PART_CODE');
+    const idxName = findCol('PART_NAME', 'NAMA_PART', 'NAMA_SPAREPART');
+    const idxDesc = findCol('DESCRIPTION', 'DESKRIPSI', 'SPESIFIKASI');
+    const idxKegunaan = findCol('KEGUNAAN', 'FUNGSI', 'REMARK', 'CATATAN');
+    const idxMach = findCol('MACHINE', 'MESIN', 'NAMA_MESIN', 'KODE_MESIN');
+    const idxPhoto = findCol('PHOTO_URL', 'IMAGE', 'FOTO', 'GAMBAR', 'URL_FOTO');
+    const idxStatus = findCol('STATUS', 'AKTIF');
+
+    if (idxMid < 0) {
+      throw new Error('Kolom MID tidak ditemukan! Pastikan baris pertama berisi header: MID, PART_NAME, DESCRIPTION, MACHINE, PHOTO_URL, STATUS.');
+    }
+
+    const parsedParts = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const midVal = String(r[idxMid] ?? '').trim();
+      if (!midVal || midVal.toUpperCase() === 'MID') continue;
+
+      const pName = idxName >= 0 ? String(r[idxName] ?? '') : (idxDesc >= 0 ? String(r[idxDesc] ?? '') : midVal);
+      const pDesc = (idxName >= 0 && idxDesc >= 0)
+        ? String(r[idxDesc] ?? '')
+        : (idxKegunaan >= 0 ? String(r[idxKegunaan] ?? '') : (idxDesc >= 0 ? String(r[idxDesc] ?? '') : '-'));
+      const pMach = idxMach >= 0 && String(r[idxMach] ?? '').trim()
+        ? String(r[idxMach] ?? '')
+        : extractMachineHintFromText(`${pName} ${pDesc}`);
+      const pPhoto = idxPhoto >= 0 ? String(r[idxPhoto] ?? '') : '';
+      const pStatus = idxStatus >= 0 && String(r[idxStatus] ?? '').trim() ? String(r[idxStatus] ?? '') : 'AKTIF';
+
+      parsedParts.push(normalizePartRow({
+        mid: midVal,
+        partName: pName,
+        description: pDesc,
+        machine: pMach,
+        photoUrl: pPhoto,
+        status: pStatus
+      }));
+    }
+
+    if (!parsedParts.length) throw new Error('Tidak ada baris sparepart valid yang terbaca.');
+    return parsedParts;
+  }
+
+  async function applyNewMasterPartsList(parsedParts, sourceUrlOrLabel = '', silent = false) {
+    const dups = detectDuplicateMids(parsedParts);
+    SP.master = parsedParts;
+    if (sourceUrlOrLabel && /^https?:\/\//i.test(sourceUrlOrLabel)) {
+      SP.config.masterCsvUrl = sourceUrlOrLabel;
+    }
+    SP.config.lastMasterSync = new Date().toISOString();
+    SP.config.duplicateMids = dups;
+    safeSet('lumaint_sp_master_v107_seeded', true);
+
+    await spSyncToSupabase('sp_master', SP.master);
+    await spSyncToSupabase('sp_config', SP.config);
+
+    if (!silent) {
+      renderCurrentView();
+      if (dups.length > 0) {
+        showToast(`PERINGATAN: Ditemukan ${dups.length} kode MID duplikat (${dups.slice(0, 4).join(', ')})!`, 'error');
+      } else {
+        showToast(`Berhasil sinkron ${parsedParts.length} MID Sparepart ke seluruh perangkat (Supabase)!`);
+      }
+    }
+  }
+
+  window.spUploadMasterCsvFile = function (event) {
+    if (!isAdminNS()) return showToast('Hanya Admin yang dapat mengunggah file CSV Master.', 'error');
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async function (ev) {
+      try {
+        const text = String(ev.target?.result || '');
+        const rows = parseCsvTextFull(text);
+        const parsedParts = parseMasterRowsToParts(rows);
+        await applyNewMasterPartsList(parsedParts, '', false);
+      } catch (err) {
+        showToast('Gagal membaca CSV: ' + (err.message || err), 'error');
+      } finally {
+        if (event.target) event.target.value = '';
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+  };
+
+  async function fetchRowsViaGasUrl(gasUrl) {
+    const sep = gasUrl.includes('?') ? '&' : '?';
+    const resp = await fetch(`${gasUrl}${sep}action=master_json&_t=${Date.now()}`);
+    if (!resp.ok) throw new Error('HTTP GAS ' + resp.status);
+    const json = await resp.json();
+    if (!json || !json.ok || !Array.isArray(json.rows)) {
+      throw new Error(json?.error || 'Respons Web App GAS tidak berisi rows Master.');
+    }
+    return json.rows;
+  }
+
   window.spSyncMasterFromGSheet = async function (silent = false) {
-    if (!silent && !isAdminNS()) return showToast('Hanya Admin yang dapat mengubah/sinkronisasi konfigurasi Google Sheets.', 'error');
+    if (!silent && !isAdminNS()) return showToast('Hanya Admin yang dapat melakukan sinkronisasi Google Sheets.', 'error');
     const inp = document.getElementById('spCfgMasterUrl');
+    const gasInp = document.getElementById('spCfgGasUrl');
     const rawUrl = inp ? inp.value.trim() : (SP.config.masterCsvUrl || '').trim();
-    if (!rawUrl) {
-      if (!silent) showToast('Masukkan URL Google Sheets (Publish CSV / Link Sheet) terlebih dahulu!', 'error');
+    const gasUrl = gasInp ? gasInp.value.trim() : (SP.config.gasBackendUrl || '').trim();
+
+    if (!rawUrl && !gasUrl) {
+      if (!silent) showToast('Masukkan URL Publish CSV, URL Web App Apps Script (/exec), atau gunakan tombol Upload File CSV!', 'error');
       return;
     }
-    const fetchUrl = normalizeGSheetCsvUrl(rawUrl);
-    if (!silent) showToast('Menarik Master Data Sparepart dari Google Sheets...', 'info');
+    if (!silent) showToast('Menarik Master Data Sparepart...', 'info');
 
     try {
-      const resp = await fetch(fetchUrl + (fetchUrl.includes('?') ? '&' : '?') + '_t=' + Date.now());
-      if (!resp.ok) throw new Error('HTTP ' + resp.status + ' (Pastikan Google Sheet sudah di-Publish to Web / Anyone with link)');
-      const rows = parseCsvTextFull(await resp.text());
-      if (rows.length < 2) throw new Error('Data Google Sheets kosong.');
+      let rows = null;
+      const isDirectGas = /^https:\/\/script\.google\.com\/macros\/s\//i.test(rawUrl);
 
-      const hdr = rows[0].map(h => String(h || '').toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/^_+|_+$/g, ''));
-      const findCol = (...candidates) => hdr.findIndex(h => candidates.includes(h));
-
-      const idxMid = findCol('MID', 'KODE_MID', 'MATERIAL_ID', 'PART_CODE');
-      const idxName = findCol('PART_NAME', 'NAMA_PART', 'NAMA_SPAREPART');
-      const idxDesc = findCol('DESCRIPTION', 'DESKRIPSI', 'SPESIFIKASI');
-      const idxKegunaan = findCol('KEGUNAAN', 'FUNGSI', 'REMARK', 'CATATAN');
-      const idxMach = findCol('MACHINE', 'MESIN', 'NAMA_MESIN', 'KODE_MESIN');
-      const idxPhoto = findCol('PHOTO_URL', 'IMAGE', 'FOTO', 'GAMBAR', 'URL_FOTO');
-      const idxStatus = findCol('STATUS', 'AKTIF');
-
-      if (idxMid < 0) {
-        throw new Error('Kolom MID tidak ditemukan! Pastikan baris pertama memiliki header: MID, PART_NAME, DESCRIPTION, MACHINE, PHOTO_URL, STATUS.');
-      }
-
-      const parsedParts = [];
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        const midVal = String(r[idxMid] || '').trim();
-        if (!midVal) continue;
-
-        const pName = idxName >= 0 ? r[idxName] : (idxDesc >= 0 ? r[idxDesc] : midVal);
-        const pDesc = (idxName >= 0 && idxDesc >= 0)
-          ? r[idxDesc]
-          : (idxKegunaan >= 0 ? r[idxKegunaan] : (idxDesc >= 0 ? r[idxDesc] : '-'));
-        const pMach = idxMach >= 0 && String(r[idxMach] || '').trim()
-          ? r[idxMach]
-          : extractMachineHintFromText(`${pName} ${pDesc}`);
-        const pPhoto = idxPhoto >= 0 ? r[idxPhoto] : '';
-        const pStatus = idxStatus >= 0 && String(r[idxStatus] || '').trim() ? r[idxStatus] : 'AKTIF';
-
-        parsedParts.push(normalizePartRow({
-          mid: midVal,
-          partName: pName,
-          description: pDesc,
-          machine: pMach,
-          photoUrl: pPhoto,
-          status: pStatus
-        }));
-      }
-
-      if (!parsedParts.length) throw new Error('Tidak ada baris sparepart valid yang terbaca.');
-
-      const dups = detectDuplicateMids(parsedParts);
-      SP.master = parsedParts;
-      SP.config.masterCsvUrl = rawUrl;
-      SP.config.lastMasterSync = new Date().toISOString();
-      SP.config.duplicateMids = dups;
-
-      await spSyncToSupabase('sp_master', SP.master);
-      await spSyncToSupabase('sp_config', SP.config);
-
-      if (!silent) {
-        renderCurrentView();
-        if (dups.length > 0) {
-          showToast(`PERINGATAN ADMIN: Ditemukan ${dups.length} kode MID duplikat (${dups.slice(0, 4).join(', ')})!`, 'error');
-        } else {
-          showToast(`Berhasil sinkron ${parsedParts.length} sparepart dari Google Sheets!`);
+      if (isDirectGas) {
+        rows = await fetchRowsViaGasUrl(rawUrl);
+      } else if (rawUrl) {
+        try {
+          const fetchUrl = normalizeGSheetCsvUrl(rawUrl);
+          const resp = await fetch(fetchUrl + (fetchUrl.includes('?') ? '&' : '?') + '_t=' + Date.now());
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const txt = await resp.text();
+          // Deteksi halaman login HTML Google akibat domain WINGS GROUP Restricted
+          if (/^\s*<!doctype html>|^\s*<html/i.test(txt)) {
+            throw new Error('DOMAIN_RESTRICTED_HTML');
+          }
+          rows = parseCsvTextFull(txt);
+        } catch (csvErr) {
+          // Fallback otomatis lewat Web App Google Apps Script jika tombol Share dikunci IT kantor (WINGS GROUP)
+          if (gasUrl && /^https:\/\/script\.google\.com\/macros\/s\//i.test(gasUrl)) {
+            rows = await fetchRowsViaGasUrl(gasUrl);
+          } else {
+            throw new Error('Akses link Sheet dibatasi domain kantor (WINGS GROUP). Gunakan link "File -> Share -> Publish to web (.csv)", pasang URL Web App Apps Script (/exec), atau klik tombol "Upload File CSV Master" di bawah.');
+          }
         }
+      } else if (gasUrl) {
+        rows = await fetchRowsViaGasUrl(gasUrl);
       }
+
+      const parsedParts = parseMasterRowsToParts(rows);
+      if (gasUrl && /^https:\/\/script\.google\.com\/macros\/s\//i.test(gasUrl)) {
+        SP.config.gasBackendUrl = gasUrl;
+      }
+      await applyNewMasterPartsList(parsedParts, rawUrl, silent);
     } catch (err) {
-      if (!silent) showToast('Gagal sync GSheet Master: ' + (err.message || err), 'error');
+      if (!silent) showToast('Gagal sync GSheet: ' + (err.message || err), 'error');
     }
   };
 
@@ -2073,12 +3004,22 @@
 
         ${tab === 'gsheet' ? `
           <form onsubmit="spSaveBackendConfig(event)" class="p-3 space-y-3 text-xs min-w-0">
-            <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-lg p-2.5 space-y-1.5 min-w-0">
-              <div class="font-bold text-brand text-[11.5px]">Struktur Google Sheets Ekosistem Sparepart STD</div>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" onclick="spDownloadGSheetTemplate('master')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Master</button>
-                <button type="button" onclick="spDownloadGSheetTemplate('history')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV History</button>
-                <button type="button" onclick="spDownloadGSheetTemplate('supervisors')" class="px-2.5 py-1 rounded bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Atasan</button>
+            <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-lg p-2.5 space-y-2 min-w-0">
+              <div class="font-bold text-brand text-[11.5px]">Struktur Google Sheets &amp; Upload Cepat CSV Master (Tembus Domain Kantor)</div>
+              <div class="text-[10.5px] text-[#354A5F] leading-snug">
+                Jika tombol <strong>Share</strong> Google Sheets kantor Anda dikunci IT hanya pada <strong>Restricted / WINGS GROUP</strong>, Anda tetap bisa:
+                (A) memakai link <strong>File → Share → Publish to web (.csv)</strong>,
+                (B) menempelkan URL <strong>Apps Script (/exec)</strong>, atau
+                (C) klik <strong>Upload CSV Master</strong> di bawah agar langsung tersinkron ke semua HP via Supabase!
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <label class="px-2.5 py-1.5 rounded-md bg-[#107E3E] hover:bg-[#0D6832] text-white font-bold text-[10.5px] cursor-pointer shadow-sm inline-flex items-center gap-1">
+                  <span>📂 Upload CSV Master (Sync Semua HP)</span>
+                  <input type="file" accept=".csv,.txt" onchange="spUploadMasterCsvFile(event)" class="hidden" />
+                </label>
+                <button type="button" onclick="spDownloadGSheetTemplate('master')" class="px-2.5 py-1.5 rounded-md bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Master (${SP.master.length})</button>
+                <button type="button" onclick="spDownloadGSheetTemplate('history')" class="px-2.5 py-1.5 rounded-md bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV History</button>
+                <button type="button" onclick="spDownloadGSheetTemplate('supervisors')" class="px-2.5 py-1.5 rounded-md bg-[#354A5F] text-white font-bold text-[10.5px]">⬇ CSV Atasan</button>
               </div>
             </div>
 
@@ -2111,7 +3052,13 @@
                 oninput="spOnMasterSearch(this.value)"
                 placeholder="Cari MID, Part, Mesin..."
                 class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs flex-1 min-w-0 sm:max-w-xs" />
-              <button type="button" onclick="spOpenPartModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand font-bold text-[11px] shrink-0">+ Part</button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <label class="px-2.5 py-1.5 rounded-lg bg-[#107E3E] text-white font-bold text-[11px] cursor-pointer shrink-0">
+                  📂 Import CSV
+                  <input type="file" accept=".csv,.txt" onchange="spUploadMasterCsvFile(event)" class="hidden" />
+                </label>
+                <button type="button" onclick="spOpenPartModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand font-bold text-[11px] shrink-0">+ Part</button>
+              </div>
             </div>
             <div id="spAdminMasterResultsBox" class="min-w-0">
               ${renderAdminMasterListInnerHtml()}
