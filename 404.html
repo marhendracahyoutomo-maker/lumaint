@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#354A5F" />
+  <title>404 — Halaman Tidak Ditemukan | LUMAINT</title>
+  <meta name="description" content="Halaman yang Anda cari tidak tersedia atau alamat URL yang dimasukkan salah di aplikasi LUMAINT." />
+  <meta property="og:title" content="404 — Halaman Tidak Ditemukan | LUMAINT" />
+  <meta property="og:description" content="Halaman yang Anda cari tidak tersedia di aplikasi LUMAINT." />
+  <meta property="og:image" content="https://lumaint.app/og-lumaint.png" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="logo-lumaint.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { --sap-shell: #354A5F; --sap-shell-deep: #243444; --sap-canvas: #F3F5F7; --sap-blue: #0A6ED1; }
+    body { font-family: '72', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--sap-canvas); color: #22262A; }
+    .sap-shell { background: linear-gradient(135deg, var(--sap-shell) 0%, var(--sap-shell-deep) 100%); }
+    .sap-card { background: #FFFFFF; border: 1px solid #DDE2E7; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .btn-brand { background-color: var(--sap-blue); color: #fff; }
+    .btn-brand:hover { filter: brightness(0.92); }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+  <main class="sap-card rounded-2xl max-w-md w-full overflow-hidden shadow-lg text-center">
+    <div class="sap-shell text-white px-6 py-7 space-y-2">
+      <div class="inline-flex items-center justify-center px-3.5 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold tracking-widest uppercase">
+        LUMAINT • Error 404
+      </div>
+      <div class="text-6xl font-extrabold tracking-tight tabular-nums">404</div>
+      <h1 class="text-lg font-bold">Halaman Tidak Ditemukan</h1>
+    </div>
+    <div class="p-6 space-y-4">
+      <p class="text-[13px] text-[#556B82] leading-relaxed">
+        Maaf, halaman yang Anda cari tidak tersedia, telah dipindahkan, atau alamat URL yang dimasukkan salah.
+      </p>
+      <div id="badUrlBox" class="bg-[#F3F5F7] border border-[#DDE2E7] rounded-lg px-3 py-2 text-[11px] text-[#6A6D70] font-mono break-all"></div>
+      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <button type="button" onclick="handleBack404()"
+          class="flex-1 py-2.5 px-4 rounded-xl btn-brand font-bold text-xs flex items-center justify-center gap-2 shadow active:scale-95 transition">
+          <span>← Kembali</span>
+        </button>
+        <a href="./"
+          class="py-2.5 px-4 rounded-xl bg-[#F3F5F7] hover:bg-[#E5E8EC] text-[#354A5F] font-bold text-xs flex items-center justify-center active:scale-95 transition">
+          Halaman Utama
+        </a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('badUrlBox').textContent = 'URL: ' + window.location.pathname + window.location.hash;
+    function handleBack404() {
+      if (document.referrer) {
+        try {
+          const ref = new URL(document.referrer);
+          if (ref.origin === window.location.origin && window.history.length > 1) {
+            window.history.back();
+            return;
+          }
+        } catch (e) {}
+      }
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.replace('./');
+      }
+    }
+  </script>
+</body>
+</html>
