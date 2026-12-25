@@ -1632,12 +1632,10 @@
       `No. Pengajuan : ${reqRecord.reqNo}\n` +
       `Tanggal       : ${dtFormatted}\n` +
       `Pemohon       : ${reqRecord.requesterName} (${reqRecord.requesterRole} • Grup ${reqRecord.requesterGrup})\n` +
-      `Atasan        : ${reqRecord.supervisorName}\n` +
       `----------------------------------------\n` +
       `Detail Sparepart:\n${detailLines}\n` +
       `----------------------------------------\n` +
-      `Keperluan     : ${reqRecord.reason}\n` +
-      `Catatan       : Informasi pengajuan untuk diproses order ke Tim Sparepart via SAP HANA.`
+      `Problem / Kendala : ${reqRecord.reason}`
     );
   }
 
