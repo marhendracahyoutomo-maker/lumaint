@@ -1,11 +1,6 @@
 // =========================================================================
-// LUMAINT — KONEKTOR PLC ALLEN-BRADLEY (LAN BRIDGE -> MENU EWO)
-// File: ewo-plc-ab.js
-// Catatan Arsitektur:
-// Browser tidak dapat membuka socket raw EtherNet/IP (TCP/UDP 44818) langsung
-// ke PLC Allen-Bradley. File ini menyediakan konektor LAN Bridge (WebSocket /
-// HTTP Polling) ke gateway lokal pabrik (Node.js/Python + pycomm3/cip) agar
-// menu EWO bisa membaca tag/alarm PLC secara real-time & membuat tiket EWO.
+// LUMAINT — KONEKTOR PLC ALLEN-BRADLEY / HMI WEINTEK (LAN BRIDGE -> EWO)
+// File: ewo-plc-ab.js (Hardened / Anti-404)
 // =========================================================================
 (function () {
   if (typeof state === 'undefined') return;
@@ -16,12 +11,12 @@
   const DEFAULT_PLC_CFG = {
     enabled: false,
     transport: 'HTTP_POLL', // 'WS' | 'HTTP_POLL'
-    bridgeUrl: 'http://192.168.1.50:8787',
+    bridgeUrl: 'http://127.0.0.1:8787',
     pollIntervalSec: 5,
-    plcIp: '192.168.1.10',
+    plcIp: '10.9.1.118',
     slot: 0,
-    autoCreateEwo: true,
-    requireAckBeforeEwo: false,
+    autoCreateEwo: false,
+    requireAckBeforeEwo: true,
     dedupWindowMin: 15,
     tags: [
       {
@@ -31,7 +26,7 @@
         bagianMesin: 'Filling Nozzle',
         problemCat: 'Pneumatik / Hidrolik',
         urgency: 'High',
-        description: 'Alarm PLC Allen-Bradley: Rotary Valve / Nozzle Stop',
+        description: 'Alarm PLC / HMI Weintek: Rotary Valve / Nozzle Stop',
         active: true,
         lastValue: 0,
         lastTriggeredAt: ''
@@ -43,7 +38,7 @@
         bagianMesin: 'Mechanical Seal',
         problemCat: 'Elektrikal / PLC',
         urgency: 'Medium',
-        description: 'Fault PLC Allen-Bradley: VFD Overload / Trip',
+        description: 'Fault PLC / HMI Weintek: VFD Overload / Trip',
         active: true,
         lastValue: 0,
         lastTriggeredAt: ''
@@ -51,7 +46,7 @@
     ]
   };
 
-  window.PLC_AB = {
+  window.PLC_AB = window.PLC_AB || {
     cfg: (() => {
       const saved = safeGet(PLC_KEY, null);
       if (!saved || typeof saved !== 'object') return JSON.parse(JSON.stringify(DEFAULT_PLC_CFG));
@@ -70,7 +65,7 @@
     },
     ws: null,
     timer: null,
-    activeTriggers: new Map() // tagName -> lastTimestampMs
+    activeTriggers: new Map()
   };
 
   function savePlcLocal() {
@@ -124,9 +119,9 @@
       bagianMesin: tagCfg.bagianMesin || mMatch.bagian || 'Unit PLC',
       machineCond: (state.ewoParams?.kondisiMesin?.[0]) || 'Stop Total (Line Stop)',
       problemCat: tagCfg.problemCat || 'Elektrikal / PLC',
-      deskripsi: `[PLC Allen-Bradley ${PLC_AB.cfg.plcIp} • ${tagCfg.tagName}=${rawValue}] ${tagCfg.description || 'Alarm aktif dari jaringan lokal.'}`,
+      deskripsi: `[PLC/HMI ${PLC_AB.cfg.plcIp} • ${tagCfg.tagName}=${rawValue}] ${tagCfg.description || 'Alarm aktif dari jaringan lokal.'}`,
       fotoBefore: typeof makeImg === 'function' ? makeImg(`PLC AB: ${mMatch.nama}`, '#1E3A8A', '#0F172A') : '',
-      penangananAwal: 'Auto-captured dari LAN Bridge PLC Allen-Bradley',
+      penangananAwal: 'Auto-captured dari LAN Bridge PLC Allen-Bradley / HMI Weintek',
       urgency: tagCfg.urgency || 'High',
       status: 'WAITING',
       mainExecutor: '',
@@ -149,7 +144,7 @@
     if (typeof KEYS !== 'undefined') safeSet(KEYS.EWO_TICKETS, state.ewoTickets);
     if (typeof pushToCloud === 'function') pushToCloud('upsert_ewo', ticket);
     if (typeof pushNotif === 'function') {
-      pushNotif(`[PLC Allen-Bradley ${ticket.urgency}] ${ticket.namaMesin} (${tagCfg.tagName}) memicu ${id}!`, { targetGroup: grup });
+      pushNotif(`[PLC/HMI ${ticket.urgency}] ${ticket.namaMesin} (${tagCfg.tagName}) memicu ${id}!`, { targetGroup: grup });
     }
     return ticket;
   }
@@ -197,14 +192,14 @@
         createdCount++;
         pushPlcLog('EWO_CREATED', tName, `Alarm val=${val} -> Tiket ${tkt.id} dibuat.`, tkt.id);
       } else {
-        pushPlcLog('ALARM_PENDING', tName, `Alarm val=${val} menunggu konfirmasi manual untuk jadi EWO.`);
+        pushPlcLog('ALARM_PENDING', tName, `Alarm val=${val} tercatat di log (mode tahan / belum auto-EWO).`);
       }
     });
 
     savePlcLocal();
     if (createdCount > 0 && typeof renderAll === 'function' && (!isUserEditingForm || !isUserEditingForm())) {
       renderAll();
-      if (typeof showToast === 'function') showToast(`${createdCount} tiket EWO baru otomatis dibuat dari PLC Allen-Bradley!`);
+      if (typeof showToast === 'function') showToast(`${createdCount} tiket EWO baru otomatis dibuat dari PLC/HMI!`);
     }
   };
 
@@ -231,19 +226,21 @@
 
       const readings = Array.isArray(json.readings) ? json.readings : [];
       if (readings.length) plcHandleIncomingReadings(readings);
-      if (manual && typeof showToast === 'function') showToast('Koneksi LAN Bridge PLC Allen-Bradley sukses!');
+      if (manual && typeof showToast === 'function') showToast('Koneksi LAN Bridge sukses!');
+      if (state.currentView === 'ewo_plc') renderEwoPlcIntoContainer();
     } catch (err) {
       PLC_AB.runtime.connected = false;
       PLC_AB.runtime.lastError = String(err && err.message ? err.message : err);
       PLC_AB.runtime.modeLabel = 'LAN Bridge Offline';
       if (manual && typeof showToast === 'function') showToast('Gagal konek LAN Bridge: ' + PLC_AB.runtime.lastError, 'error');
+      if (state.currentView === 'ewo_plc') renderEwoPlcIntoContainer();
     }
   }
 
   window.plcConnectBridge = function (manual = false) {
     plcDisconnectBridge();
     if (!PLC_AB.cfg.bridgeUrl) {
-      if (manual && typeof showToast === 'function') showToast('Masukkan URL LAN Bridge PLC terlebih dahulu.', 'error');
+      if (manual && typeof showToast === 'function') showToast('Masukkan URL LAN Bridge terlebih dahulu.', 'error');
       return;
     }
     if (PLC_AB.cfg.transport === 'WS') {
@@ -257,8 +254,8 @@
           PLC_AB.runtime.lastError = '';
           PLC_AB.runtime.modeLabel = 'WebSocket Connected';
           ws.send(JSON.stringify({ type: 'subscribe', ip: PLC_AB.cfg.plcIp, slot: PLC_AB.cfg.slot, tags: PLC_AB.cfg.tags }));
-          if (manual && typeof showToast === 'function') showToast('WebSocket PLC Allen-Bradley terhubung!');
-          if (state.currentView === 'ewo_plc' && typeof renderCurrentView === 'function') renderCurrentView();
+          if (manual && typeof showToast === 'function') showToast('WebSocket terhubung!');
+          if (state.currentView === 'ewo_plc') renderEwoPlcIntoContainer();
         };
         ws.onmessage = ev => {
           try {
@@ -299,7 +296,7 @@
     if (!t) return;
     PLC_AB.activeTriggers.delete(t.tagName);
     plcHandleIncomingReadings([{ tagName: t.tagName, value: 1, machineName: t.machineName, bagianMesin: t.bagianMesin }]);
-    if (typeof renderCurrentView === 'function') renderCurrentView();
+    renderEwoPlcIntoContainer();
   };
 
   window.plcSaveConfigForm = function (e) {
@@ -319,8 +316,8 @@
     savePlcLocal();
     if (PLC_AB.cfg.enabled) plcConnectBridge(true);
     else plcDisconnectBridge();
-    renderCurrentView();
-    showToast('Konfigurasi PLC Allen-Bradley disimpan!');
+    renderEwoPlcIntoContainer();
+    showToast('Konfigurasi PLC/HMI disimpan!');
   };
 
   window.plcAddTagRow = function (e) {
@@ -346,18 +343,18 @@
       lastTriggeredAt: ''
     });
     savePlcLocal();
-    renderCurrentView();
-    showToast('Tag PLC Allen-Bradley ditambahkan.');
+    renderEwoPlcIntoContainer();
+    showToast('Tag PLC ditambahkan.');
   };
 
   window.plcRemoveTagRow = function (idx) {
     if (typeof isAdminNS === 'function' && !isAdminNS()) return;
     PLC_AB.cfg.tags.splice(idx, 1);
     savePlcLocal();
-    renderCurrentView();
+    renderEwoPlcIntoContainer();
   };
 
-  function viewEwoPlcConnector() {
+  window.viewEwoPlcConnector = function () {
     const cfg = PLC_AB.cfg;
     const rt = PLC_AB.runtime;
     const machNames = [...new Set((state.machines || []).map(m => m.nama).filter(Boolean))].sort();
@@ -367,42 +364,42 @@
         <div class="sap-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 border-l-4 ${rt.connected ? 'border-l-[#107E3E]' : 'border-l-[#0A6ED1]'}">
           <div class="space-y-1 text-xs">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="font-extrabold text-sm text-[#354A5F]">PLC Allen-Bradley LAN Bridge (EtherNet/IP → EWO)</span>
+              <span class="font-extrabold text-sm text-[#354A5F]">PLC Allen-Bradley / HMI Weintek LAN Bridge → EWO</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rt.connected ? 'bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD]' : 'bg-[#F3F5F7] text-[#6A6D70] border'}">${plcEsc(rt.modeLabel)}</span>
             </div>
-            <div class="text-[#556B82]">IP PLC: <strong class="font-mono">${plcEsc(cfg.plcIp)}</strong> • Slot: <strong>${cfg.slot}</strong> • Bridge: <span class="font-mono">${plcEsc(cfg.bridgeUrl || '-')}</span></div>
+            <div class="text-[#556B82]">IP Target: <strong class="font-mono">${plcEsc(cfg.plcIp)}</strong> • Slot: <strong>${cfg.slot}</strong> • Bridge: <span class="font-mono">${plcEsc(cfg.bridgeUrl || '-')}</span></div>
             ${rt.lastError ? `<div class="text-[#BB0000] font-semibold">Error: ${plcEsc(rt.lastError)}</div>` : ''}
           </div>
           <div class="flex gap-2">
             <button type="button" onclick="plcConnectBridge(true)" class="px-3.5 py-2 rounded-lg bg-[#107E3E] text-white text-xs font-bold">↻ Test / Konek</button>
-            <button type="button" onclick="plcDisconnectBridge(); renderCurrentView();" class="px-3 py-2 rounded-lg border text-xs font-bold">Putus</button>
+            <button type="button" onclick="plcDisconnectBridge(); renderEwoPlcIntoContainer();" class="px-3 py-2 rounded-lg border text-xs font-bold">Putus</button>
           </div>
         </div>
 
         <form onsubmit="plcSaveConfigForm(event)" class="sap-card rounded-xl p-4 space-y-3 text-xs">
           <div class="font-bold text-xs uppercase text-[#354A5F] border-b pb-2">Pengaturan Jaringan &amp; Otomatisasi EWO</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><label class="font-semibold block mb-1">IP PLC Allen-Bradley</label><input id="plcIp" value="${plcEscAttr(cfg.plcIp)}" class="sap-input px-3 py-2 font-mono" /></div>
+            <div><label class="font-semibold block mb-1">IP PLC / HMI Weintek</label><input id="plcIp" value="${plcEscAttr(cfg.plcIp)}" class="sap-input px-3 py-2 font-mono" /></div>
             <div><label class="font-semibold block mb-1">Slot CPU (ControlLogix)</label><input id="plcSlot" type="number" min="0" max="16" value="${cfg.slot}" class="sap-input px-3 py-2 tabular-nums" /></div>
             <div><label class="font-semibold block mb-1">Protokol Bridge</label><select id="plcTransport" class="sap-input px-2.5 py-2"><option value="HTTP_POLL" ${cfg.transport === 'HTTP_POLL' ? 'selected' : ''}>HTTP REST Polling</option><option value="WS" ${cfg.transport === 'WS' ? 'selected' : ''}>WebSocket (ws://)</option></select></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="sm:col-span-2"><label class="font-semibold block mb-1">URL LAN Bridge Gateway Lokal</label><input id="plcBridgeUrl" value="${plcEscAttr(cfg.bridgeUrl)}" placeholder="http://192.168.1.50:8787" class="sap-input px-3 py-2 font-mono" /></div>
+            <div class="sm:col-span-2"><label class="font-semibold block mb-1">URL LAN Bridge Gateway Lokal</label><input id="plcBridgeUrl" value="${plcEscAttr(cfg.bridgeUrl)}" placeholder="http://127.0.0.1:8787" class="sap-input px-3 py-2 font-mono" /></div>
             <div><label class="font-semibold block mb-1">Interval Poll (detik)</label><input id="plcPollSec" type="number" min="2" max="60" value="${cfg.pollIntervalSec}" class="sap-input px-3 py-2 tabular-nums" /></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div><label class="font-semibold block mb-1">Dedup Alarm (menit)</label><input id="plcDedupMin" type="number" min="1" max="240" value="${cfg.dedupWindowMin}" class="sap-input px-3 py-2 tabular-nums" /></div>
-            <label class="flex items-center gap-2 font-semibold pt-5 cursor-pointer"><input id="plcEnabled" type="checkbox" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> Aktifkan Konektor PLC</label>
+            <label class="flex items-center gap-2 font-semibold pt-5 cursor-pointer"><input id="plcEnabled" type="checkbox" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-[#107E3E]" /> Aktifkan Konektor</label>
             <label class="flex items-center gap-2 font-semibold pt-5 cursor-pointer"><input id="plcAutoEwo" type="checkbox" ${cfg.autoCreateEwo ? 'checked' : ''} class="w-4 h-4 accent-[#0A6ED1]" /> Auto-Buat Tiket EWO</label>
           </div>
           <label class="flex items-center gap-2 font-semibold cursor-pointer"><input id="plcReqAck" type="checkbox" ${cfg.requireAckBeforeEwo ? 'checked' : ''} class="w-4 h-4 accent-[#E9730C]" /> Tahan dulu (catat di log saja, tidak langsung buat EWO)</label>
-          <button type="submit" class="px-4 py-2.5 rounded-lg btn-brand font-bold">Simpan Konfigurasi PLC</button>
+          <button type="submit" class="px-4 py-2.5 rounded-lg btn-brand font-bold">Simpan Konfigurasi</button>
         </form>
 
         <div class="sap-card rounded-xl p-4 space-y-3 text-xs">
-          <div class="font-bold text-xs uppercase text-[#354A5F] border-b pb-2">Mapping Tag PLC → Mesin &amp; Tiket EWO (${cfg.tags.length})</div>
+          <div class="font-bold text-xs uppercase text-[#354A5F] border-b pb-2">Mapping Tag PLC / HMI → Mesin &amp; Tiket EWO (${cfg.tags.length})</div>
           <form onsubmit="plcAddTagRow(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-            <input id="plcNewTag" placeholder="Tag PLC (misal: Line05.Alm)" class="sap-input px-2.5 py-2 font-mono" />
+            <input id="plcNewTag" placeholder="Tag (misal: Line05.Alm)" class="sap-input px-2.5 py-2 font-mono" />
             <select id="plcNewMachine" class="sap-input px-2.5 py-2">
               <option value="">-- Pilih Mesin --</option>
               ${machNames.map(n => `<option value="${plcEscAttr(n)}">${plcEsc(n)}</option>`).join('')}
@@ -414,7 +411,7 @@
           <div class="overflow-x-auto border rounded-xl">
             <table class="w-full text-left border-collapse">
               <thead class="bg-[#F5F6F7] border-b text-[10.5px] uppercase text-[#556B82]">
-                <tr><th class="p-2.5">Tag PLC</th><th class="p-2.5">Mesin &amp; Bagian</th><th class="p-2.5">Urgency</th><th class="p-2.5">Nilai Terakhir</th><th class="p-2.5 text-right">Aksi</th></tr>
+                <tr><th class="p-2.5">Tag</th><th class="p-2.5">Mesin &amp; Bagian</th><th class="p-2.5">Urgency</th><th class="p-2.5">Nilai Terakhir</th><th class="p-2.5 text-right">Aksi</th></tr>
               </thead>
               <tbody class="divide-y">
                 ${cfg.tags.map((t, i) => `
@@ -435,7 +432,7 @@
         </div>
 
         <div class="sap-card rounded-xl p-4 space-y-2 text-xs">
-          <div class="font-bold text-xs uppercase text-[#354A5F]">Log Trigger PLC Terbaru (${PLC_AB.logs.length})</div>
+          <div class="font-bold text-xs uppercase text-[#354A5F]">Log Trigger Terbaru (${PLC_AB.logs.length})</div>
           <div class="divide-y border rounded-lg max-h-60 overflow-y-auto bg-[#F8FAFC]">
             ${PLC_AB.logs.length ? PLC_AB.logs.map(l => `
               <div class="px-3 py-2 flex items-center justify-between gap-2">
@@ -445,78 +442,106 @@
                 </div>
                 <span class="text-[10px] text-[#6A6D70] shrink-0">${typeof fmtDate === 'function' ? fmtDate(l.time) : l.time}</span>
               </div>
-            `).join('') : `<div class="p-4 text-center text-[#6A6D70]">Belum ada log trigger PLC.</div>`}
+            `).join('') : `<div class="p-4 text-center text-[#6A6D70]">Belum ada log trigger.</div>`}
           </div>
         </div>
       </div>
     `;
+  };
+
+  function renderEwoPlcIntoContainer() {
+    const el = document.getElementById('appContainer');
+    if (el && state.currentUser && state.currentView === 'ewo_plc') {
+      el.innerHTML = window.viewEwoPlcConnector();
+      return true;
+    }
+    return false;
   }
 
-  // Hook Menu EWO: tambahkan tombol "PLC Allen-Bradley" di viewEwoMenu()
-  const _origViewEwoMenu = typeof viewEwoMenu === 'function' ? viewEwoMenu : null;
-  if (_origViewEwoMenu) {
-    window.viewEwoMenu = function () {
-      const html = _origViewEwoMenu();
-      const plcBtn = `<button type="button" onclick="navigateTo('ewo_plc')" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] bg-[#EBF4FD] text-brand text-xs font-bold flex items-center gap-1">${svgIcon('cpu', 'w-3.5 h-3.5')} PLC Allen-Bradley</button>`;
-      return html.replace(
-        /<div class="flex gap-2">/,
-        `<div class="flex flex-wrap gap-2">${plcBtn}`
-      );
-    };
-  }
+  window.openEwoPlc = function () {
+    state.currentView = 'ewo_plc';
+    if (typeof renderChrome === 'function') renderChrome();
+    renderEwoPlcIntoContainer();
+  };
 
-  const _origGetBackPlc = typeof getBackTarget === 'function' ? getBackTarget : null;
-  if (_origGetBackPlc) {
-    window.getBackTarget = function (v) {
-      if (v === 'ewo_plc') return 'ewo_menu';
-      return _origGetBackPlc(v);
-    };
-  }
-
-  const _origChromePlc = typeof renderChrome === 'function' ? renderChrome : null;
-  if (_origChromePlc) {
-    window.renderChrome = function () {
-      _origChromePlc();
-      if (state.currentUser && state.currentView === 'ewo_plc') {
-        const left = document.getElementById('topBarLeft');
-        if (left) {
-          left.innerHTML = `
-            <button type="button" onclick="navigateTo('ewo_menu')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('back', 'w-4 h-4')}</button>
-            <button type="button" onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${svgIcon('home', 'w-4 h-4')}</button>
-            <div class="min-w-0 leading-tight pl-1"><div class="font-bold text-sm truncate">PLC Allen-Bradley (LAN Bridge)</div><div class="text-[10px] text-slate-300 truncate">Integrasi Alarm &amp; Auto-EWO</div></div>
-          `;
+  // Idempotent, override-proof hook installer (beats menu-seo-404.js even if loaded later)
+  function installPlcHooks() {
+    if (typeof window.viewEwoMenu === 'function' && !window.viewEwoMenu.__plcWrapped) {
+      const orig = window.viewEwoMenu;
+      const wrapped = function () {
+        const html = orig.apply(this, arguments);
+        if (html.includes("navigateTo('ewo_plc')") || html.includes('openEwoPlc()')) return html;
+        const plcBtn = `<button type="button" onclick="openEwoPlc()" class="px-3 py-1.5 rounded-lg border border-[#0A6ED1] bg-[#EBF4FD] text-brand text-xs font-bold flex items-center gap-1">${typeof svgIcon === 'function' ? svgIcon('cpu', 'w-3.5 h-3.5') : ''} PLC / HMI Weintek</button>`;
+        if (/<div class="flex gap-2">/.test(html)) {
+          return html.replace(/<div class="flex gap-2">/, `<div class="flex flex-wrap gap-2">${plcBtn}`);
         }
+        return plcBtn + html;
+      };
+      wrapped.__plcWrapped = true;
+      window.viewEwoMenu = wrapped;
+    }
+
+    if (typeof window.getBackTarget === 'function' && !window.getBackTarget.__plcWrapped) {
+      const orig = window.getBackTarget;
+      const wrapped = function (v) {
+        if (v === 'ewo_plc') return 'ewo_menu';
+        return orig.apply(this, arguments);
+      };
+      wrapped.__plcWrapped = true;
+      window.getBackTarget = wrapped;
+    }
+
+    if (typeof window.renderChrome === 'function' && !window.renderChrome.__plcWrapped) {
+      const orig = window.renderChrome;
+      const wrapped = function () {
+        orig.apply(this, arguments);
+        if (state.currentUser && state.currentView === 'ewo_plc') {
+          const left = document.getElementById('topBarLeft');
+          if (left) {
+            left.innerHTML = `
+              <button type="button" onclick="navigateTo('ewo_menu')" title="Kembali" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${typeof svgIcon === 'function' ? svgIcon('back', 'w-4 h-4') : '←'}</button>
+              <button type="button" onclick="navigateTo('home')" title="Menu Utama" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0">${typeof svgIcon === 'function' ? svgIcon('home', 'w-4 h-4') : '⌂'}</button>
+              <div class="min-w-0 leading-tight pl-1"><div class="font-bold text-sm truncate">PLC / HMI Weintek (LAN Bridge)</div><div class="text-[10px] text-slate-300 truncate">Integrasi Alarm &amp; Auto-EWO</div></div>
+            `;
+          }
+        }
+      };
+      wrapped.__plcWrapped = true;
+      window.renderChrome = wrapped;
+    }
+
+    if (typeof window.renderCurrentView === 'function' && !window.renderCurrentView.__plcWrapped) {
+      const orig = window.renderCurrentView;
+      const wrapped = function () {
+        if (state.currentUser && state.currentView === 'ewo_plc') {
+          if (renderEwoPlcIntoContainer()) return;
+        }
+        return orig.apply(this, arguments);
+      };
+      wrapped.__plcWrapped = true;
+      window.renderCurrentView = wrapped;
+    }
+
+    // If page landed on 404 for ewo_plc, immediately rescue it
+    if (state.currentUser && state.currentView === 'ewo_plc') {
+      const el = document.getElementById('appContainer');
+      if (el && (el.innerHTML.includes('404') || !el.innerHTML.includes('PLC Allen-Bradley'))) {
+        if (typeof window.renderChrome === 'function') window.renderChrome();
+        renderEwoPlcIntoContainer();
       }
-    };
+    }
   }
 
-  const _origRenderPlc = typeof renderCurrentView === 'function' ? renderCurrentView : null;
-  if (_origRenderPlc) {
-    window.renderCurrentView = function () {
-      if (state.currentUser && state.currentView === 'ewo_plc') {
-        const el = document.getElementById('appContainer');
-        if (el) { el.innerHTML = viewEwoPlcConnector(); return; }
-      }
-      _origRenderPlc();
-    };
-  }
+  installPlcHooks();
+  document.addEventListener('DOMContentLoaded', installPlcHooks);
+  window.addEventListener('load', installPlcHooks);
 
-  // Optional sample Node.js LAN bridge reference helper for IT/OT team
-  window.plcSampleNodeBridgeCode = `// Contoh LAN Bridge (Node.js) di PC/Gateway jaringan lokal pabrik
-// Jalankan: npm i express cors && node bridge.js
-const express = require('express');
-const cors = require('cors');
-const app = express();
-app.use(cors());
-
-// Hubungkan ke EtherNet/IP CIP (misal via Python pycomm3 / native addon) dan expose /api/plc/read
-app.get('/api/plc/read', async (req, res) => {
-  const tags = String(req.query.tags || '').split(',').filter(Boolean);
-  const readings = tags.map(tagName => ({ tagName, value: 0 }));
-  res.json({ ok: true, ip: req.query.ip, readings });
-});
-
-app.listen(8787, '0.0.0.0', () => console.log('PLC LAN Bridge listening on :8787'));`;
+  let guardTicks = 0;
+  const guardTimer = setInterval(() => {
+    installPlcHooks();
+    guardTicks++;
+    if (guardTicks >= 20) clearInterval(guardTimer);
+  }, 400);
 
   setTimeout(() => {
     if (PLC_AB.cfg.enabled && PLC_AB.cfg.bridgeUrl) {
