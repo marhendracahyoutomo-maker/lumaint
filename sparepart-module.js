@@ -1053,7 +1053,7 @@
     adminTabGsheet: '1. GSheet & WA',
     adminTabMaster: '2. Master ({masterCount})',
     adminTabSupervisors: '3. Mapping Atasan',
-    adminTabCopy: '4. Tulisan & Sapaan',
+    adminTabCopy: '4. Display & Teks',
     aiHeaderTitle: 'AI Sparepart STD PT Jepang',
     aiHeaderSubtitle: 'Database resmi ({count} MID) • ID / EN',
     aiGreeting: 'Halo! Saya AI Sparepart STD PT Jepang. Tanyakan kode MID, nama sparepart, atau daftar sparepart standar mesin (dalam Bahasa Indonesia atau Inggris).',
@@ -1114,7 +1114,8 @@ window.SP = {
       masterSearch: '',
       catalogLimit: 60,
       masterLimit: 80,
-      lastContextMachine: ''
+      lastContextMachine: '',
+      selectedSupervisorName: ''
     }
   };
   SP.config.duplicateMids = detectDuplicateMids(SP.master);
@@ -1636,7 +1637,7 @@ window.SP = {
     if (!modal || !content) return;
 
     const u = state.currentUser || {};
-    const sup = getSupervisorForUser(u);
+    const sup = getSelectedOrDefaultSupervisor(u);
     const totalQty = SP.cart.reduce((acc, it) => acc + (Number(it.qty) || 1), 0);
 
     content.innerHTML = `
@@ -1645,9 +1646,16 @@ window.SP = {
         <button type="button" onclick="closeActionModal()" class="px-2 shrink-0">✕</button>
       </div>
       <form onsubmit="spSubmitQuickFormModal(event)" class="p-4 space-y-3 text-xs">
-        <div class="bg-[#F8FAFC] border rounded-lg px-3 py-2 text-[11px] flex flex-wrap justify-between gap-2">
-          <span>Pemohon: <strong>${escapeHtml(u.idUser || '-')}</strong> (${escapeHtml(u.grup || '-')})</span>
-          <span>Atasan WA: <strong class="text-brand">${escapeHtml(sup.supervisorName || '-')}</strong></span>
+        <div class="bg-[#F8FAFC] border rounded-lg px-3 py-2 text-[11px] space-y-1.5">
+          <div class="flex flex-wrap justify-between gap-1">
+            <span>Pemohon: <strong>${escapeHtml(u.idUser || '-')}</strong> (${escapeHtml(u.grup || '-')})</span>
+          </div>
+          <div>
+            <label class="block font-bold text-[10.5px] text-[#354A5F] mb-1">Pilih Atasan WA (STAFF / ADMIN) *</label>
+            <select id="spModalSupSelect" required onchange="spOnSelectSupervisor(this.value)" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs font-semibold w-full">
+              ${renderSupervisorSelectOptionsHtml(sup.supervisorName)}
+            </select>
+          </div>
         </div>
 
         ${SP.cart.length === 0 ? `
@@ -1799,6 +1807,65 @@ window.SP = {
     };
   }
 
+  function getStaffAdminCandidates() {
+    return (state.users || []).filter(u => {
+      const rawRole = String(u.role || '').toUpperCase().trim();
+      const normRole = getNormalizedRole(u);
+      return rawRole === 'STAFF' || rawRole === 'ADMIN' || normRole === 'STAFF' || normRole === 'ADMIN';
+    });
+  }
+
+  function resolveWaForSupervisorName(supName) {
+    if (!supName) return '';
+    // Cari di mapping SP.supervisors terlebih dahulu (kalau admin pernah set nomor WA khusus)
+    const mappedEntry = Object.values(SP.supervisors || {}).find(
+      s => s && s.supervisorName === supName && s.supervisorWa
+    );
+    let wa = mappedEntry ? String(mappedEntry.supervisorWa) : '';
+    if (!wa) {
+      const usr = (state.users || []).find(x => x.idUser === supName);
+      if (usr && usr.phone) wa = String(usr.phone);
+    }
+    wa = wa.replace(/[^0-9]/g, '');
+    if (wa.startsWith('08')) wa = '62' + wa.slice(1);
+    return wa;
+  }
+
+  function getSelectedOrDefaultSupervisor(u = state.currentUser) {
+    const candidates = getStaffAdminCandidates();
+    const chosen = (SP.ui.selectedSupervisorName || '').trim();
+    if (chosen && candidates.some(c => c.idUser === chosen)) {
+      return {
+        supervisorId: chosen,
+        supervisorName: chosen,
+        supervisorWa: resolveWaForSupervisorName(chosen)
+      };
+    }
+    const defSup = getSupervisorForUser(u);
+    if (defSup && defSup.supervisorName && candidates.some(c => c.idUser === defSup.supervisorName)) {
+      return defSup;
+    }
+    return { supervisorId: '', supervisorName: '', supervisorWa: '' };
+  }
+
+  window.spOnSelectSupervisor = function (supName) {
+    SP.ui.selectedSupervisorName = String(supName || '').trim();
+    const mSel = document.getElementById('spModalSupSelect');
+    if (mSel && mSel.value !== SP.ui.selectedSupervisorName) mSel.value = SP.ui.selectedSupervisorName;
+    const sSel = document.getElementById('spSideSupSelect');
+    if (sSel && sSel.value !== SP.ui.selectedSupervisorName) sSel.value = SP.ui.selectedSupervisorName;
+  };
+
+  function renderSupervisorSelectOptionsHtml(selectedName) {
+    const candidates = getStaffAdminCandidates();
+    return `<option value="">-- Pilih Atasan WA (STAFF / ADMIN) --</option>` +
+      candidates.map(s => {
+        const wa = resolveWaForSupervisorName(s.idUser);
+        const roleLbl = getNormalizedRole(s);
+        return `<option value="${escapeAttr(s.idUser)}" ${selectedName === s.idUser ? 'selected' : ''}>${escapeHtml(s.idUser)} (${escapeHtml(roleLbl)})${wa ? ' • +' + escapeHtml(wa) : ''}</option>`;
+      }).join('');
+  }
+
   function generateNextReqNo() {
     let maxNum = 0;
     (SP.history || []).forEach(r => {
@@ -1843,7 +1910,10 @@ window.SP = {
     }
 
     const u = state.currentUser;
-    const sup = getSupervisorForUser(u);
+    const sup = getSelectedOrDefaultSupervisor(u);
+    if (!sup.supervisorName) {
+      return showToast('Pilih Atasan WA (STAFF / ADMIN) terlebih dahulu!', 'error');
+    }
     const totalQty = SP.cart.reduce((acc, it) => acc + (Number(it.qty) || 1), 0);
 
     document.getElementById('actionModalContent').innerHTML = `
@@ -1952,7 +2022,10 @@ window.SP = {
       await spLoadFromSupabase(true);
 
       const u = state.currentUser;
-      const sup = getSupervisorForUser(u);
+      const sup = getSelectedOrDefaultSupervisor(u);
+      if (!sup.supervisorName) {
+        return showToast('Pilih Atasan WA (STAFF / ADMIN) terlebih dahulu!', 'error');
+      }
       const reqNo = generateNextReqNo();
       const nowIso = new Date().toISOString();
 
@@ -2554,6 +2627,7 @@ window.SP = {
             }).join('')}
           </div>
           <div class="flex items-center gap-1.5 shrink-0 pl-1 border-l border-[#E5E9EF]">
+            ${isAdminNS() ? `<button type="button" onclick="SP.ui.adminSubTab='copy'; navigateTo('sp_admin');" title="Setting Display & Teks Admin" class="px-2 py-1 rounded bg-[#E8F7FA] text-[#007799] border border-[#BAE6FD] text-[10px] font-bold whitespace-nowrap shrink-0">⚙ Display &amp; Teks</button>` : ''}
             <span class="text-[10px] text-[#6A6D70] whitespace-nowrap"><strong class="text-brand tabular-nums">${getActiveParts().length}</strong> MID</span>
             ${SP.config.masterCsvUrl ? `<button type="button" onclick="spSyncMasterFromGSheet(false)" title="Sync Google Sheets" class="px-2 py-1 rounded bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] text-[10px] font-bold shrink-0">↻</button>` : ''}
           </div>
@@ -2883,7 +2957,7 @@ window.SP = {
   }
 
   function renderCartFormInnerHtml() {
-    const sup = getSupervisorForUser(state.currentUser);
+    const sup = getSelectedOrDefaultSupervisor(state.currentUser);
     const totalQty = SP.cart.reduce((a, b) => a + (Number(b.qty) || 1), 0);
     return `
       <div class="px-3 py-2 sap-shell text-white flex items-center justify-between gap-2">
@@ -2891,9 +2965,14 @@ window.SP = {
         <span class="px-2 py-0.5 rounded-full bg-white/15 text-[10.5px] font-bold tabular-nums shrink-0">${SP.cart.length} Item (${totalQty})</span>
       </div>
       <form onsubmit="spOpenConfirmSummary(event)" class="p-3 space-y-2.5 text-xs">
-        <div class="bg-[#F8FAFC] border rounded-lg px-2.5 py-1.5 text-[10.5px] flex flex-wrap justify-between gap-x-2 gap-y-0.5 min-w-0">
-          <span class="truncate">Pemohon: <strong>${escapeHtml(state.currentUser.idUser)}</strong> (${escapeHtml(state.currentUser.grup)})</span>
-          <span class="truncate">Atasan WA: <strong class="text-brand">${escapeHtml(sup.supervisorName)}</strong></span>
+        <div class="bg-[#F8FAFC] border rounded-lg px-2.5 py-2 text-[10.5px] space-y-1.5 min-w-0">
+          <div class="truncate">Pemohon: <strong>${escapeHtml(state.currentUser.idUser)}</strong> (${escapeHtml(state.currentUser.grup)})</div>
+          <div>
+            <label class="block font-bold text-[10px] text-[#354A5F] mb-1">Atasan WA (STAFF / ADMIN) *</label>
+            <select id="spSideSupSelect" required onchange="spOnSelectSupervisor(this.value)" class="sap-input sp-mobile-input px-2 py-1 text-[11px] font-semibold w-full">
+              ${renderSupervisorSelectOptionsHtml(sup.supervisorName)}
+            </select>
+          </div>
         </div>
 
         ${SP.cart.length === 0 ? `
