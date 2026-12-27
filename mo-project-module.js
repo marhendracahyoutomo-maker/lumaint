@@ -1,9 +1,7 @@
-// Build: 2026-12-27a MO PROJECT Full Integrated Module
+// Build: 2026-12-27b MO PROJECT — EWO-Style Tile Launcher + Wadah Admin & Wadah MO
 // =========================================================================
 // LUMAINT — MODUL MO PROJECT TERPADU (JO PROJECT, AM RECURRING, HISTORY, TV)
 // File: mo-project-module.js
-// Pemasangan di index.html: tambahkan 1 baris sebelum </body>:
-//   <script src="mo-project-module.js?v=261227a"></script>
 // =========================================================================
 (function () {
   if (typeof state === 'undefined') return;
@@ -17,43 +15,45 @@
 
   const MP_ROLES = ['OPERATOR', 'MO', 'STAFF', 'PLANNER', 'ADMIN'];
 
+  // Struktur Sub-Menu ala EWO & AM (Grid Kartu Rapi + Wadah Admin + Wadah MO)
   const MP_SUBMENUS_META = [
-    { id: 'mp_menu', label: 'Dashboard', desc: 'KPI, grafik & ringkasan MO Project', icon: 'chart', tint: 'bg-[#F2EEFF] text-[#5D36FF]' },
-    { id: 'mp_jo', label: 'JO Project', desc: 'Input, review, penugasan & eksekusi JO', icon: 'file', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
-    { id: 'mp_am', label: 'MO Project AM', desc: 'Jadwal otomatis, checklist & recurring AM', icon: 'calendar', tint: 'bg-[#FEF3E8] text-[#E9730C]' },
-    { id: 'mp_history', label: 'History', desc: 'Arsip lengkap JO & AM + Export CSV', icon: 'history', tint: 'bg-[#EAF8F0] text-[#107E3E]' },
-    { id: 'mp_tv', label: 'Display TV', desc: 'Monitoring real-time TV Produksi', icon: 'tv', tint: 'bg-[#ECEFF3] text-[#354A5F]' }
+    { id: 'mp_jo_input', label: 'Input Notifikasi JO', desc: 'Ajukan Job Order Project baru', icon: 'file', tint: 'bg-[#FDECEC] text-[#BB0000]' },
+    { id: 'mp_admin_queue', label: 'Wadah Tiket Admin', desc: 'Antrean review, assign PIC & verifikasi', icon: 'inbox', tint: 'bg-[#EBF4FD] text-[#0A6ED1]' },
+    { id: 'mp_mo_wo', label: 'Wadah Work Order MO', desc: 'Tugas JO & AM saya, checklist & selesai', icon: 'wrench', tint: 'bg-[#F2EEFF] text-[#5D36FF]' },
+    { id: 'mp_am_master', label: 'Jadwal & Master AM', desc: 'Master mesin, auto-generate & rotasi', icon: 'calendar', tint: 'bg-[#FEF3E8] text-[#E9730C]' },
+    { id: 'mp_dashboard', label: 'Dashboard & KPI', desc: 'Progres JO/AM, terlambat & tim MO', icon: 'chart', tint: 'bg-[#E8F7FA] text-[#007799]' },
+    { id: 'mp_history', label: 'History MO Project', desc: 'Arsip lengkap JO & AM + Export CSV', icon: 'history', tint: 'bg-[#EAF8F0] text-[#107E3E]' }
   ];
 
   const MP_ACTIONS_META = [
     { id: 'mp_act_create_jo', label: 'Buat Input Notifikasi JO Project' },
-    { id: 'mp_act_review_jo', label: 'Review, Approve, Assign PIC & Verifikasi (Staff/Admin)' },
+    { id: 'mp_act_review_jo', label: 'Review, Approve, Assign PIC & Verifikasi (Admin/Staff)' },
     { id: 'mp_act_exec_mo', label: 'Eksekusi JO/AM, Checklist & Lapor Selesai (MO)' },
     { id: 'mp_act_order_part', label: 'Tombol ORDER Sparepart dari Tiket JO/AM' },
-    { id: 'mp_act_manage_am', label: 'Kelola Master AM, Generate & Rotasi Jadwal (Staff/Admin)' },
+    { id: 'mp_act_manage_am', label: 'Kelola Master AM, Generate & Rotasi Jadwal (Admin/Staff)' },
     { id: 'mp_act_export', label: 'Export CSV History MO Project' },
     { id: 'mp_act_tv', label: 'Akses Display TV MO Project' }
   ];
 
   const DEFAULT_MP_PERMS = {
     OPERATOR: {
-      mpMenus: ['mp_menu', 'mp_jo', 'mp_history', 'mp_tv'],
+      mpMenus: ['mp_jo_input', 'mp_dashboard', 'mp_history'],
       mpActions: ['mp_act_create_jo', 'mp_act_tv']
     },
     MO: {
-      mpMenus: ['mp_menu', 'mp_jo', 'mp_am', 'mp_history', 'mp_tv'],
+      mpMenus: ['mp_jo_input', 'mp_mo_wo', 'mp_dashboard', 'mp_history'],
       mpActions: ['mp_act_create_jo', 'mp_act_exec_mo', 'mp_act_order_part', 'mp_act_tv']
     },
     STAFF: {
-      mpMenus: ['mp_menu', 'mp_jo', 'mp_am', 'mp_history', 'mp_tv'],
+      mpMenus: ['mp_jo_input', 'mp_admin_queue', 'mp_mo_wo', 'mp_am_master', 'mp_dashboard', 'mp_history'],
       mpActions: ['mp_act_create_jo', 'mp_act_review_jo', 'mp_act_order_part', 'mp_act_manage_am', 'mp_act_export', 'mp_act_tv']
     },
     PLANNER: {
-      mpMenus: ['mp_menu', 'mp_jo', 'mp_am', 'mp_history', 'mp_tv'],
+      mpMenus: ['mp_jo_input', 'mp_admin_queue', 'mp_am_master', 'mp_dashboard', 'mp_history'],
       mpActions: ['mp_act_create_jo', 'mp_act_review_jo', 'mp_act_manage_am', 'mp_act_export', 'mp_act_tv']
     },
     ADMIN: {
-      mpMenus: ['mp_menu', 'mp_jo', 'mp_am', 'mp_history', 'mp_tv'],
+      mpMenus: ['mp_jo_input', 'mp_admin_queue', 'mp_mo_wo', 'mp_am_master', 'mp_dashboard', 'mp_history'],
       mpActions: ['mp_act_create_jo', 'mp_act_review_jo', 'mp_act_exec_mo', 'mp_act_order_part', 'mp_act_manage_am', 'mp_act_export', 'mp_act_tv']
     }
   };
@@ -61,12 +61,11 @@
   const JO_STATUSES = [
     'Open', 'Waiting Review', 'Approved', 'Assigned', 'On Progress', 'Pending', 'Completed', 'Verified', 'Closed'
   ];
-
   const JO_CATEGORIES = ['Perbaikan Mekanik', 'Perbaikan Elektrik / PLC', 'Modifikasi Mesin', 'Fabrikasi / Las', 'Overhaul', 'Improvement / Kaizen', 'Safety / K3'];
   const JO_PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
 
   // =========================================================================
-  // 1. DEFAULT DATA & SEEDING (TERHUBUNG KE state.machines)
+  // 1. DEFAULT DATA & STATE (KOMPATIBEL 100% DENGAN VERSI SEBELUMNYA)
   // =========================================================================
   function buildDefaultAmMasters() {
     const uniq = new Map();
@@ -111,6 +110,7 @@
     return [
       {
         id: 'JOP-2026-0001',
+        type: 'JO',
         createdAt: new Date(now - 3600000 * 3).toISOString(),
         machineName: 'XIANFEI 5',
         area: 'BOTOL',
@@ -130,9 +130,8 @@
         reportNote: '',
         fotoAfter: '',
         partsOrdered: [],
-        inspectionRef: '',
         auditLogs: [
-          { time: new Date(now - 3600000 * 3).toISOString(), user: 'Amik tri suprianto', action: 'Buat JO Project (Open)' },
+          { time: new Date(now - 3600000 * 3).toISOString(), user: 'Amik tri suprianto', action: 'Buat JO Project (Waiting Review)' },
           { time: new Date(now - 3600000 * 2).toISOString(), user: 'Marhendra cahyo utomo', action: 'Approve & Assign ke Joko Syaifurrohmansyah' },
           { time: new Date(now - 3600000 * 1.5).toISOString(), user: 'Joko Syaifurrohmansyah', action: 'Mulai pengerjaan (On Progress)' }
         ]
@@ -150,18 +149,20 @@
       ...(safeGet(MP_KEYS.CONFIG, {}) || {})
     },
     ui: {
-      joTab: 'list', // list | create
-      joFilterStatus: 'ALL',
-      joSearch: '',
-      amTab: 'tickets', // tickets | masters | rotation
-      amSearch: '',
-      amFilterStatus: 'ALL',
+      adminTab: 'review',    // review | verify | all
+      adminTypeFilter: 'ALL', // ALL | JO | AM
+      adminSearch: '',
+      adminLimit: 30,
+      moTab: 'active',       // active | done
+      moTypeFilter: 'ALL',   // ALL | JO | AM
+      moSearch: '',
+      amSubTab: 'masters',   // masters | rotation
+      amMasterSearch: '',
+      amMasterLimit: 40,
       histSearch: '',
-      histType: 'ALL', // ALL | JO | AM
+      histType: 'ALL',
       histStatus: 'ALL',
-      histMonth: '',
-      histMachine: 'ALL',
-      chartPeriod: 'daily' // daily | weekly | monthly
+      histMonth: ''
     }
   };
 
@@ -226,11 +227,19 @@
   function ensureMpPerms() {
     if (!state.perms) return;
     let changed = false;
+    const validIds = new Set(MP_SUBMENUS_META.map(m => m.id));
     MP_ROLES.forEach(r => {
       if (!state.perms[r]) state.perms[r] = { main: [], abn: [], ewoMenus: [], ewoActions: [] };
       const def = DEFAULT_MP_PERMS[r] || DEFAULT_MP_PERMS.OPERATOR;
-      if (!Array.isArray(state.perms[r].mpMenus)) { state.perms[r].mpMenus = [...def.mpMenus]; changed = true; }
-      if (!Array.isArray(state.perms[r].mpActions)) { state.perms[r].mpActions = [...def.mpActions]; changed = true; }
+      const curMenus = state.perms[r].mpMenus;
+      if (!Array.isArray(curMenus) || !curMenus.some(id => validIds.has(id))) {
+        state.perms[r].mpMenus = [...def.mpMenus];
+        changed = true;
+      }
+      if (!Array.isArray(state.perms[r].mpActions)) {
+        state.perms[r].mpActions = [...def.mpActions];
+        changed = true;
+      }
     });
     if (changed && typeof KEYS !== 'undefined') safeSet(KEYS.PERMS, state.perms);
   }
@@ -238,6 +247,8 @@
 
   window.canMpMenu = function (id, u = state.currentUser) {
     ensureMpPerms();
+    if (id === 'mp_menu') return true;
+    if (id === 'mp_tv') return canMpAction('mp_act_tv', u);
     return (state.perms[getNormalizedRole(u)]?.mpMenus || []).includes(id);
   };
   window.canMpAction = function (id, u = state.currentUser) {
@@ -287,22 +298,61 @@
     return `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${m[pr] || m.Medium}">${escapeHtml(pr || 'Medium')}</span>`;
   }
 
+  function mpTypeBadge(tp) {
+    return tp === 'AM'
+      ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#FEF3E8] text-[#E9730C] border border-[#FAD4B4]">AM</span>`
+      : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#EBF4FD] text-[#0A6ED1] border border-[#B3D7FF]">JO</span>`;
+  }
+
   function getMachineInspectionRefs(machineName) {
     const key = String(machineName || '').trim().toLowerCase();
     if (!key) return [];
-    const abns = (state.abnTickets || []).filter(t =>
+    return (state.abnTickets || []).filter(t =>
       String(t.bagianMesin || '').toLowerCase().includes(key) ||
       String(t.jenisMesin || '').toLowerCase().includes(key)
     ).slice(0, 5);
-    return abns;
+  }
+
+  function getAllCombinedTickets() {
+    const jos = (MP.joTickets || []).map(t => ({ ...t, type: 'JO' }));
+    const ams = (MP.amTickets || []).map(t => ({ ...t, type: 'AM' }));
+    return [...jos, ...ams].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  }
+
+  function getMpSubBadges() {
+    const u = state.currentUser;
+    const role = getNormalizedRole(u);
+    const all = getAllCombinedTickets();
+
+    // Wadah Admin: tiket butuh review/assign (Open, Waiting Review, Approved, Pending) + butuh verifikasi (Completed)
+    const adminQueue = all.filter(t => ['Open', 'Waiting Review', 'Approved', 'Pending', 'Completed'].includes(t.status)).length;
+
+    // Wadah MO: tiket Assigned / On Progress / Pending (milik sendiri jika role MO, atau semua jika Admin/Staff)
+    const moWo = all.filter(t => {
+      const inWo = ['Assigned', 'On Progress', 'Pending'].includes(t.status);
+      if (!inWo) return false;
+      if (role === 'MO') return t.picName === u?.idUser;
+      return true;
+    }).length;
+
+    const todayIso = fmtIsoDate(new Date());
+    const lateAm = (MP.amMasters || []).filter(m => m.active && m.nextDueDate && m.nextDueDate < todayIso).length;
+
+    return {
+      mp_jo_input: 0,
+      mp_admin_queue: adminQueue,
+      mp_mo_wo: moWo,
+      mp_am_master: lateAm,
+      mp_dashboard: all.filter(t => t.status === 'On Progress').length,
+      mp_history: 0
+    };
   }
 
   // =========================================================================
   // 3. AUTOMATIC RECURRING TICKET ENGINE (AM BULANAN ANTI-DUPLIKASI)
   // =========================================================================
   function getPeriodKey(isoDateStr) {
-    const s = String(isoDateStr || fmtIsoDate(new Date()));
-    return s.slice(0, 7); // YYYY-MM
+    return String(isoDateStr || fmtIsoDate(new Date())).slice(0, 7);
   }
 
   function addDaysToIso(isoDateStr, days) {
@@ -332,16 +382,11 @@
       const isDue = forceAllThisMonth ? (periodKey <= currentYm) : (due <= todayIso);
       if (!isDue) return;
 
-      // Anti-duplikasi untuk mesin & periode yang sama
-      const exists = (MP.amTickets || []).some(
-        t => t.masterId === m.id && t.periodKey === periodKey && t.status !== 'Closed'
-      ) || (MP.amTickets || []).some(
-        t => t.masterId === m.id && t.periodKey === periodKey
-      );
+      const exists = (MP.amTickets || []).some(t => t.masterId === m.id && t.periodKey === periodKey);
       if (exists) return;
 
       const id = nextAmTicketId(periodKey);
-      const ticket = {
+      MP.amTickets.unshift({
         id,
         type: 'AM',
         masterId: m.id,
@@ -372,8 +417,7 @@
         fotoAfter: '',
         partsOrdered: [],
         auditLogs: [{ time: new Date().toISOString(), user: 'System Auto-AM', action: `Generate otomatis jadwal AM (${due})` }]
-      };
-      MP.amTickets.unshift(ticket);
+      });
       createdCount++;
     });
 
@@ -381,7 +425,7 @@
       mpSyncToCloud('mp_am_tickets', MP.amTickets);
       if (!silent) showToast(`Berhasil generate ${createdCount} tiket AM otomatis!`);
     } else if (!silent) {
-      showToast('Semua jadwal AM yang jatuh tempo sudah memiliki tiket (tidak ada duplikat).', 'info');
+      showToast('Semua jadwal AM jatuh tempo sudah memiliki tiket (anti-duplikat).', 'info');
     }
     return createdCount;
   }
@@ -389,7 +433,7 @@
   window.mpRunAutoGenerateAm = function (forceAllMonth = false) {
     if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Hanya Staff/Admin yang berhak generate jadwal AM.', 'error');
     generateDueAmTickets(forceAllMonth, false);
-    renderCurrentView();
+    renderAll();
   };
 
   window.mpRunScheduleRotation = function () {
@@ -408,34 +452,30 @@
 
     const start = new Date();
     start.setDate(start.getDate() + 1);
-    let dayOffset = 0;
-    let slotUsed = 0;
+    let dayOffset = 0, slotUsed = 0;
 
     activeMasters.forEach(m => {
       let target = new Date(start.getFullYear(), start.getMonth(), start.getDate() + dayOffset);
-      while (target.getDay() === 0) { // skip Minggu
+      while (target.getDay() === 0) {
         dayOffset++;
         target = new Date(start.getFullYear(), start.getMonth(), start.getDate() + dayOffset);
       }
       m.nextDueDate = fmtIsoDate(target);
       slotUsed++;
-      if (slotUsed >= cap) {
-        slotUsed = 0;
-        dayOffset++;
-      }
+      if (slotUsed >= cap) { slotUsed = 0; dayOffset++; }
     });
 
     mpSyncToCloud('mp_am_masters', MP.amMasters);
     mpSyncToCloud('mp_config', MP.config);
-    renderCurrentView();
-    showToast(`Rotasi jadwal ${activeMasters.length} mesin selesai (kapasitas ${cap} mesin/hari, skip Minggu)!`);
+    renderAll();
+    showToast(`Rotasi jadwal ${activeMasters.length} mesin selesai (${cap} mesin/hari, skip Minggu)!`);
   };
 
   // =========================================================================
   // 4. INTEGRASI ORDER SPAREPART (TERHUBUNG KE window.SP)
   // =========================================================================
   window.mpOpenOrderPartModal = function (ticketType, ticketId) {
-    if (!canMpAction('mp_act_order_part')) return showToast('Akses ORDER Sparepart dikunci untuk role Anda.', 'error');
+    if (!canMpAction('mp_act_order_part')) return showToast('Akses ORDER Sparepart dikunci.', 'error');
     const spList = (window.SP && Array.isArray(window.SP.master))
       ? window.SP.master.filter(p => p.mid && p.status === 'AKTIF')
       : [];
@@ -451,7 +491,7 @@
       </div>
       <form onsubmit="mpConfirmOrderPart(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs">
         <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-lg p-2.5 text-[11px] text-[#354A5F]">
-          Terintegrasi dengan <strong>Master Sparepart LUMAINT</strong> (${spList.length} MID aktif). Permintaan otomatis masuk ke History Sparepart &amp; antrean approval Atasan.
+          Terhubung ke <strong>Master Sparepart LUMAINT</strong> (${spList.length} MID aktif). Order otomatis masuk ke History Sparepart &amp; notifikasi Atasan.
         </div>
         <div>
           <label class="block font-bold mb-1">Cari / Pilih Sparepart *</label>
@@ -462,10 +502,7 @@
           </select>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block font-bold mb-1">Jumlah (Qty) *</label>
-            <input id="mpOrderQty" type="number" min="1" max="999" value="1" required class="sap-input px-2.5 py-2 text-xs font-bold" />
-          </div>
+          <div><label class="block font-bold mb-1">Jumlah (Qty) *</label><input id="mpOrderQty" type="number" min="1" max="999" value="1" required class="sap-input px-2.5 py-2 text-xs font-bold" /></div>
           <div>
             <label class="block font-bold mb-1">Atasan Approver (STAFF/ADMIN) *</label>
             <select id="mpOrderApprover" required class="sap-input px-2 py-2 text-xs font-semibold">
@@ -473,10 +510,7 @@
             </select>
           </div>
         </div>
-        <div>
-          <label class="block font-bold mb-1">Catatan Kebutuhan *</label>
-          <input id="mpOrderNote" required type="text" value="Kebutuhan ${ticketType === 'AM' ? 'AM' : 'JO'} ${escapeAttr(ticket.id)} mesin ${escapeAttr(ticket.machineName)}" class="sap-input px-2.5 py-2 text-xs" />
-        </div>
+        <div><label class="block font-bold mb-1">Catatan Kebutuhan *</label><input id="mpOrderNote" required type="text" value="Kebutuhan ${ticketType} ${escapeAttr(ticket.id)} mesin ${escapeAttr(ticket.machineName)}" class="sap-input px-2.5 py-2 text-xs" /></div>
         <button type="submit" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs">Kirim Order Sparepart</button>
       </form>
     `;
@@ -501,67 +535,40 @@
     if (!mid) return showToast('Pilih sparepart terlebih dahulu!', 'error');
 
     const spItem = (window.SP?.master || []).find(p => String(p.mid) === String(mid)) || { mid, partName: mid, description: '-', machine: '-' };
-    const ticket = ticketType === 'AM'
-      ? MP.amTickets.find(t => t.id === ticketId)
-      : MP.joTickets.find(t => t.id === ticketId);
+    const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
 
     const reqNo = 'REQ-MP-' + String(Date.now()).slice(-5);
-    const orderEntry = {
-      reqNo,
-      mid: spItem.mid,
-      partName: spItem.partName,
-      qty,
-      approver,
-      status: 'Menunggu Approval Atasan',
-      orderedAt: new Date().toISOString(),
-      orderedBy: state.currentUser?.idUser || '-'
-    };
-
     if (!Array.isArray(ticket.partsOrdered)) ticket.partsOrdered = [];
-    ticket.partsOrdered.push(orderEntry);
+    ticket.partsOrdered.push({ reqNo, mid: spItem.mid, partName: spItem.partName, qty, approver, status: 'Menunggu Approval Atasan', orderedAt: new Date().toISOString(), orderedBy: state.currentUser?.idUser || '-' });
     addAuditLog(ticket, `Order Sparepart [${spItem.mid}] ${spItem.partName} (x${qty}) -> ${approver}`);
 
-    // Teruskan ke History Modul Sparepart jika tersedia
     if (window.SP && Array.isArray(window.SP.history)) {
       const u = state.currentUser || {};
       const supUser = (state.users || []).find(x => x.idUser === approver);
       window.SP.history.unshift({
-        reqNo,
-        createdAt: new Date().toISOString(),
-        requesterName: u.idUser || '-',
-        requesterId: String(u.password || ''),
-        requesterRole: u.role || getNormalizedRole(u),
-        requesterGrup: u.grup || 'NS',
+        reqNo, createdAt: new Date().toISOString(),
+        requesterName: u.idUser || '-', requesterId: String(u.password || ''), requesterRole: u.role || getNormalizedRole(u), requesterGrup: u.grup || 'NS',
         items: [{ mid: spItem.mid, partName: spItem.partName, description: spItem.description || '-', machine: ticket.machineName, qty }],
-        totalQty: qty,
-        reason: `[${ticket.id}] ${note}`,
-        supervisorId: approver,
-        supervisorName: approver,
-        supervisorWa: supUser?.phone || '',
-        status: 'Menunggu Approval Atasan',
-        waStatus: 'PENDING',
-        waNote: `Order dari MO Project ${ticket.id}`,
-        updatedAt: new Date().toISOString()
+        totalQty: qty, reason: `[${ticket.id}] ${note}`,
+        supervisorId: approver, supervisorName: approver, supervisorWa: supUser?.phone || '',
+        status: 'Menunggu Approval Atasan', waStatus: 'PENDING', waNote: `Order dari MO Project ${ticket.id}`, updatedAt: new Date().toISOString()
       });
       safeSet('lumaint_sp_history_v1', window.SP.history);
       if (typeof pushToCloud === 'function') pushToCloud('set_config', { key: 'sp_history', value: window.SP.history });
     }
 
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    if (typeof pushNotif === 'function') {
-      pushNotif(`[ORDER PART ${ticket.id}] ${state.currentUser.idUser} mengajukan ${spItem.partName} (x${qty}).`, { targetUser: approver });
-    }
+    if (typeof pushNotif === 'function') pushNotif(`[ORDER PART ${ticket.id}] ${state.currentUser.idUser} mengajukan ${spItem.partName} (x${qty}).`, { targetUser: approver });
     closeActionModal();
-    renderCurrentView();
+    renderAll();
     showToast(`Order ${spItem.partName} (x${qty}) terkirim ke ${approver}!`);
   };
 
   // =========================================================================
-  // 5. AKSI JO PROJECT (INPUT, REVIEW, ASSIGN, UPDATE STATUS, LAPORAN, VERIFIKASI)
+  // 5. AKSI WORKFLOW JO & AM (INPUT, ASSIGN, MULAI, PENDING, SELESAI, VERIFIKASI)
   // =========================================================================
-  let mpJoPhotoBefore = '';
-  let mpModalPhotoAfter = '';
+  let mpJoPhotoBefore = '', mpModalPhotoAfter = '';
 
   window.mpUploadJoBefore = async function (e) {
     const f = e.target.files[0]; if (!f) return;
@@ -591,74 +598,59 @@
     const description = document.getElementById('mpJoDesc').value.trim();
     if (!machineName || !description) return showToast('Lengkapi mesin & deskripsi pekerjaan!', 'error');
 
-    const u = state.currentUser;
-    const id = nextJoId();
-    const ticket = {
-      id,
-      type: 'JO',
-      createdAt: new Date().toISOString(),
-      machineName,
-      area: area || 'PRODUKSI',
-      category,
-      priority,
-      description,
+    const u = state.currentUser, id = nextJoId();
+    MP.joTickets.unshift({
+      id, type: 'JO', createdAt: new Date().toISOString(),
+      machineName, area: area || 'PRODUKSI', category, priority, description,
       fotoBefore: mpJoPhotoBefore || (typeof makeImg === 'function' ? makeImg(machineName, '#354A5F', '#4D6782') : ''),
-      reporterName: u.idUser,
-      status: 'Waiting Review',
-      picName: '',
-      teamMembers: [],
-      estMinutes: 120,
-      startedAt: '',
-      completedAt: '',
-      verifiedAt: '',
-      verifiedBy: '',
-      reportNote: '',
-      fotoAfter: '',
-      partsOrdered: [],
+      reporterName: u.idUser, status: 'Waiting Review', picName: '', teamMembers: [], estMinutes: 120,
+      startedAt: '', completedAt: '', verifiedAt: '', verifiedBy: '', reportNote: '', fotoAfter: '', partsOrdered: [],
       auditLogs: [{ time: new Date().toISOString(), user: u.idUser, action: 'Pengajuan JO Project baru (Waiting Review)' }]
-    };
-
-    MP.joTickets.unshift(ticket);
+    });
     mpJoPhotoBefore = '';
-    MP.ui.joTab = 'list';
     await mpSyncToCloud('mp_jo_tickets', MP.joTickets);
-    if (typeof pushNotif === 'function') {
-      pushNotif(`[JO PROJECT BARU ${id}] ${machineName} diajukan oleh ${u.idUser} menunggu review Admin/Staff Project.`, { targetGroup: 'NS' });
-    }
-    renderCurrentView();
-    showToast(`Tiket ${id} berhasil dibuat!`);
+    if (typeof pushNotif === 'function') pushNotif(`[JO PROJECT BARU ${id}] ${machineName} diajukan ${u.idUser} masuk Wadah Tiket Admin.`, { targetGroup: 'NS' });
+    showToast(`Tiket ${id} berhasil dikirim ke Wadah Tiket Admin!`);
+    navigateTo('mp_menu');
   };
 
   window.mpOpenAssignModal = function (ticketType, ticketId) {
-    if (!canMpAction('mp_act_review_jo') && !isAdminNS()) return showToast('Khusus Staff/Admin Project.', 'error');
+    if (!canMpAction('mp_act_review_jo') && !isAdminNS()) return showToast('Khusus Admin/Staff Project.', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
     const mos = getMoProjectUsers();
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
-        <span>Review &amp; Assign PIC — ${escapeHtml(ticket.id)}</span>
+        <span>Assign ke Wadah MO — ${escapeHtml(ticket.id)}</span>
         <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="mpConfirmAssign(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs">
-        <div>
-          <label class="block font-bold mb-1">Status Tiket</label>
-          <select id="mpAsStatus" class="sap-input px-2.5 py-2 text-xs font-bold">
-            ${(ticketType === 'JO' ? ['Approved', 'Assigned', 'Pending'] : ['Assigned', 'Pending']).map(st => `<option value="${st}" ${st === 'Assigned' ? 'selected' : ''}>${st}</option>`).join('')}
-          </select>
+        <div class="bg-[#F8FAFC] border rounded-lg p-2.5 text-[11px]">
+          <strong>${escapeHtml(ticket.machineName)}</strong> (${escapeHtml(ticket.area || '-')})<br/>
+          <span class="text-[#6A6D70]">${escapeHtml(ticket.description || ticket.basicCondition || '-')}</span>
         </div>
         <div>
-          <label class="block font-bold mb-1">PIC Utama (MO Project) *</label>
+          <label class="block font-bold mb-1">Tugaskan ke PIC (MO Project) *</label>
           <select id="mpAsPic" required class="sap-input px-2.5 py-2 text-xs font-semibold">
-            <option value="">-- Pilih PIC --</option>
+            <option value="">-- Pilih PIC MO --</option>
             ${mos.map(m => `<option value="${escapeAttr(m.idUser)}" ${ticket.picName === m.idUser ? 'selected' : ''}>${escapeHtml(m.idUser)} (${escapeHtml(m.role)} • ${escapeHtml(m.grup)})</option>`).join('')}
           </select>
         </div>
-        <div>
-          <label class="block font-bold mb-1">Estimasi Durasi (Menit)</label>
-          <input id="mpAsEst" type="number" min="10" max="2400" value="${Number(ticket.estMinutes) || 90}" class="sap-input px-2.5 py-2 text-xs" />
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold mb-1">Status</label>
+            <select id="mpAsStatus" class="sap-input px-2.5 py-2 text-xs font-bold">
+              <option value="Assigned" selected>Assigned (Kirim ke Wadah MO)</option>
+              <option value="Pending">Pending (Tahan)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Estimasi (Menit)</label>
+            <input id="mpAsEst" type="number" min="10" max="2400" value="${Number(ticket.estMinutes) || 90}" class="sap-input px-2.5 py-2 text-xs" />
+          </div>
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-lg btn-brand font-bold text-xs">Simpan Penugasan</button>
+        <button type="submit" class="w-full py-2.5 rounded-lg btn-brand font-bold text-xs">Kirim ke Wadah Work Order MO</button>
       </form>
     `;
     document.getElementById('actionModal').classList.remove('hidden');
@@ -672,18 +664,13 @@
     const st = document.getElementById('mpAsStatus').value;
     const est = parseInt(document.getElementById('mpAsEst').value || '90', 10);
 
-    ticket.picName = pic;
-    ticket.status = st;
-    ticket.estMinutes = est;
-    addAuditLog(ticket, `Status -> ${st}, PIC: ${pic}`);
-
+    ticket.picName = pic; ticket.status = st; ticket.estMinutes = est;
+    addAuditLog(ticket, `Assign PIC: ${pic} (${st})`);
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    if (typeof pushNotif === 'function') {
-      pushNotif(`[TUGAS MO PROJECT ${ticket.id}] ${ticket.machineName} ditugaskan ke ${pic}.`, { targetUser: pic });
-    }
+    if (typeof pushNotif === 'function') pushNotif(`[WO MO PROJECT ${ticket.id}] ${ticket.machineName} masuk Wadah MO (${pic}).`, { targetUser: pic });
     closeActionModal();
-    renderCurrentView();
-    showToast(`${ticket.id} ditugaskan ke ${pic}!`);
+    renderAll();
+    showToast(`${ticket.id} dikirim ke Wadah MO (${pic})!`);
   };
 
   window.mpChangeStatus = async function (ticketType, ticketId, newStatus) {
@@ -694,9 +681,9 @@
       ticket.startedAt = new Date().toISOString();
       if (!ticket.picName) ticket.picName = state.currentUser?.idUser || '';
     }
-    addAuditLog(ticket, `Status diubah menjadi ${newStatus}`);
+    addAuditLog(ticket, `Status -> ${newStatus}`);
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    renderCurrentView();
+    renderAll();
     showToast(`${ticket.id} -> ${newStatus}`);
   };
 
@@ -712,19 +699,13 @@
         <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="mpConfirmComplete(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs">
+        <div><label class="block font-bold mb-1">Laporan Hasil Pekerjaan *</label><textarea id="mpCompNote" required rows="3" placeholder="Jelaskan hasil perbaikan / AM & kondisi akhir mesin..." class="sap-input p-2.5 text-xs">${escapeHtml(ticket.reportNote || '')}</textarea></div>
         <div>
-          <label class="block font-bold mb-1">Laporan Hasil Pekerjaan *</label>
-          <textarea id="mpCompNote" required rows="3" placeholder="Jelaskan hasil pekerjaan, kondisi akhir mesin, dan catatan penting..." class="sap-input p-2.5 text-xs">${escapeHtml(ticket.reportNote || '')}</textarea>
-        </div>
-        <div>
-          <div class="flex justify-between mb-1">
-            <label class="font-bold">Foto Kondisi Akhir (After) *</label>
-            <button type="button" onclick="mpSampleAfter()" class="text-[11px] text-[#107E3E] font-bold">Foto Contoh</button>
-          </div>
+          <div class="flex justify-between mb-1"><label class="font-bold">Foto Kondisi Akhir (After) *</label><button type="button" onclick="mpSampleAfter()" class="text-[11px] text-[#107E3E] font-bold">Foto Contoh</button></div>
           <input type="file" accept="image/*" capture="environment" onchange="mpUploadModalAfter(event)" class="text-xs" />
           <img id="mpPrevAfter" src="${escapeAttr(mpModalPhotoAfter)}" class="${mpModalPhotoAfter ? '' : 'hidden'} mt-2 w-full h-28 object-cover rounded-lg border" />
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs">Simpan Laporan (Completed)</button>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs">Kirim Laporan ke Verifikasi Admin</button>
       </form>
     `;
     document.getElementById('actionModal').classList.remove('hidden');
@@ -747,24 +728,20 @@
     if (!mpModalPhotoAfter) return showToast('Foto After wajib diunggah!', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
-
     ticket.reportNote = document.getElementById('mpCompNote').value.trim();
     ticket.fotoAfter = mpModalPhotoAfter;
     ticket.completedAt = new Date().toISOString();
     ticket.status = 'Completed';
-    addAuditLog(ticket, `Laporan selesai oleh ${state.currentUser?.idUser || 'MO'}`);
-
+    addAuditLog(ticket, `Dilaporkan selesai oleh ${state.currentUser?.idUser || 'MO'}`);
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    if (typeof pushNotif === 'function') {
-      pushNotif(`[COMPLETED ${ticket.id}] ${ticket.machineName} selesai dikerjakan, menunggu verifikasi Staff Project.`, { targetGroup: 'NS' });
-    }
+    if (typeof pushNotif === 'function') pushNotif(`[VERIFIKASI ${ticket.id}] ${ticket.machineName} selesai, menunggu verifikasi di Wadah Tiket Admin.`, { targetGroup: 'NS' });
     closeActionModal();
-    renderCurrentView();
-    showToast(`${ticket.id} dilaporkan selesai (Menunggu Verifikasi)!`);
+    renderAll();
+    showToast(`${ticket.id} selesai & masuk antrean verifikasi Admin!`);
   };
 
   window.mpVerifyAndClose = async function (ticketType, ticketId) {
-    if (!canMpAction('mp_act_review_jo') && !isAdminNS()) return showToast('Hanya Staff/Admin Project yang berhak verifikasi.', 'error');
+    if (!canMpAction('mp_act_review_jo') && !isAdminNS()) return showToast('Khusus Admin/Staff Project.', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
 
@@ -772,24 +749,21 @@
     ticket.verifiedAt = nowIso;
     ticket.verifiedBy = state.currentUser?.idUser || 'Admin';
     ticket.status = 'Closed';
-    addAuditLog(ticket, `Diverifikasi & ditutup oleh ${ticket.verifiedBy} (Verified -> Closed)`);
+    addAuditLog(ticket, `Diverifikasi & Closed oleh ${ticket.verifiedBy}`);
 
-    // AUTOMATIC RECURRING SCHEDULE UNTUK AM
     let nextSchedMsg = '';
     if (ticketType === 'AM') {
       const master = (MP.amMasters || []).find(m => m.id === ticket.masterId);
       if (master) {
-        const baseDate = fmtIsoDate(new Date());
-        const nextDue = addDaysToIso(baseDate, master.intervalDays || 30);
+        const nextDue = addDaysToIso(fmtIsoDate(new Date()), master.intervalDays || 30);
         master.lastCompletedAt = nowIso;
         master.nextDueDate = nextDue;
         await mpSyncToCloud('mp_am_masters', MP.amMasters);
-        nextSchedMsg = ` Jadwal AM berikutnya otomatis dijadwalkan: ${nextDue}.`;
+        nextSchedMsg = ` Jadwal AM berikutnya: ${nextDue}.`;
       }
     }
-
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    renderCurrentView();
+    renderAll();
     showToast(`${ticket.id} Verified & Closed!${nextSchedMsg}`);
   };
 
@@ -801,7 +775,7 @@
   };
 
   // =========================================================================
-  // 6. CRUD MASTER AM MESIN + IMPORT / EXPORT CSV (70 MESIN)
+  // 6. CRUD MASTER AM & EXPORT CSV
   // =========================================================================
   window.mpOpenAmMasterModal = function (idx = -1) {
     if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Staff/Admin.', 'error');
@@ -809,11 +783,10 @@
       id: 'AMM-' + String(MP.amMasters.length + 1).padStart(3, '0'),
       code: '', machineName: '', area: 'PRODUKSI', intervalDays: 30,
       nextDueDate: fmtIsoDate(new Date()), estMinutes: 90, priority: 'Medium',
-      basicCondition: '', cleanStandard: '', inspectStandard: '', componentCheck: '', partsList: '',
+      basicCondition: '', partsList: '',
       checklist: ['Membersihkan area mesin', 'Memeriksa kebocoran', 'Memeriksa baut & sambungan', 'Memastikan Basic Condition'],
       active: true
     };
-
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
         <span>${idx >= 0 ? 'Edit Master AM — ' + escapeHtml(m.machineName) : '+ Tambah Master AM Mesin'}</span>
@@ -865,11 +838,10 @@
       lastCompletedAt: idx >= 0 ? (MP.amMasters[idx].lastCompletedAt || '') : '',
       active: true
     };
-    if (idx >= 0) MP.amMasters[idx] = rec;
-    else MP.amMasters.unshift(rec);
+    if (idx >= 0) MP.amMasters[idx] = rec; else MP.amMasters.unshift(rec);
     await mpSyncToCloud('mp_am_masters', MP.amMasters);
     closeActionModal();
-    renderCurrentView();
+    renderAll();
     showToast(`Master AM ${rec.machineName} disimpan!`);
   };
 
@@ -878,13 +850,13 @@
     MP.amMasters.splice(idx, 1);
     await mpSyncToCloud('mp_am_masters', MP.amMasters);
     closeActionModal();
-    renderCurrentView();
+    renderAll();
     showToast('Master AM dihapus.', 'info');
   };
 
   window.mpExportHistoryCsv = function () {
     if (!canMpAction('mp_act_export') && !isAdminNS()) return showToast('Akses export dikunci.', 'error');
-    const all = getAllCombinedHistory();
+    const all = getAllCombinedTickets();
     const hdr = ['TIPE', 'NO_TIKET', 'MESIN', 'AREA', 'PELAPOR', 'PIC', 'TGL_BUAT', 'MULAI', 'SELESAI', 'DURASI_MNT', 'STATUS', 'VERIFIKATOR', 'PART_DIPAKAI', 'LAPORAN'];
     const rows = all.map(r => [
       r.type, r.id, `"${(r.machineName || '').replace(/"/g, '""')}"`, `"${(r.area || '').replace(/"/g, '""')}"`,
@@ -902,250 +874,288 @@
   };
 
   // =========================================================================
-  // 7. SHELL NAVIGASI & VIEWS (DASHBOARD, JO, AM, HISTORY, TV)
+  // 7. VIEWS — POLA LAUNCHER EWO + WADAH ADMIN + WADAH MO
   // =========================================================================
-  function wrapMpShell(activeView, innerHtml) {
-    const menus = MP_SUBMENUS_META.filter(m => canMpMenu(m.id));
+
+  // 7.1 LAUNCHER UTAMA MO PROJECT (PERSIS GAYA EWO / AM: 1 BAR ATAS + GRID 6 KARTU)
+  function viewMpLauncher() {
+    const badges = getMpSubBadges();
+    const allowed = MP_SUBMENUS_META.filter(m => canMpMenu(m.id));
+    const onProgCnt = getAllCombinedTickets().filter(t => t.status === 'On Progress').length;
     return `
-      <div class="space-y-3 pb-10">
-        <div class="sap-card rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1 overflow-x-auto flex-1">
-            ${menus.map(m => `
-              <button type="button" onclick="navigateTo('${m.id}')"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition shrink-0 ${activeView === m.id ? 'sap-shell text-white shadow-sm' : 'text-[#354A5F] hover:bg-[#F3F5F7]'}">
-                ${svgIcon(m.icon, 'w-3.5 h-3.5')}
-                <span>${escapeHtml(m.label)}</span>
-              </button>
-            `).join('')}
+      <div class="space-y-4">
+        <div class="sap-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-[#6A6D70]">
+            MO Project Aktif: <strong class="text-brand">${onProgCnt} On Progress</strong> • Master AM: <strong>${MP.amMasters.length} Mesin</strong>
           </div>
-          <button type="button" onclick="mpLoadFromSupabase(false)" title="Sync Cloud" class="px-2.5 py-1.5 rounded-lg bg-[#EAF8F0] text-[#107E3E] border border-[#BAE8CD] text-[11px] font-bold shrink-0">↻ Sync</button>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="mpLoadFromSupabase(false)" class="px-3 py-1.5 rounded-lg bg-white border border-[#0A6ED1] text-brand text-xs font-semibold">↻ Sync Cloud</button>
+            ${(canMpAction('mp_act_manage_am') || isAdminNS()) ? `<button type="button" onclick="mpRunAutoGenerateAm(true)" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-semibold">⚡ Generate AM</button>` : ''}
+            ${canMpAction('mp_act_tv') ? `<button type="button" onclick="navigateTo('mp_tv')" class="px-3 py-1.5 rounded-lg sap-shell text-white text-xs font-semibold flex items-center gap-1">${svgIcon('tv', 'w-3.5 h-3.5')} Display TV</button>` : ''}
+          </div>
         </div>
-        <div>${innerHtml}</div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          ${allowed.map(s => `
+            <button type="button" onclick="navigateTo('${s.id}')" class="relative sap-card rounded-xl p-4 text-left flex flex-col gap-2.5 active:scale-95 transition hover:border-[#0A6ED1]">
+              ${waBadgeHtml(badges[s.id] || 0)}
+              <div class="w-10 h-10 rounded-lg ${s.tint} flex items-center justify-center">${svgIcon(s.icon, 'w-5 h-5')}</div>
+              <div>
+                <div class="text-xs font-bold text-[#22262A]">${escapeHtml(s.label)}</div>
+                <div class="text-[11px] text-[#6A6D70] mt-0.5">${escapeHtml(s.desc)}</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
       </div>
     `;
   }
 
-  function viewMpDashboard() {
-    const todayIso = fmtIsoDate(new Date());
-    const curYm = todayIso.slice(0, 7);
-    const jos = MP.joTickets || [];
-    const ams = MP.amTickets || [];
-    const amThisMonth = ams.filter(t => t.periodKey === curYm);
-    const amDone = amThisMonth.filter(t => t.status === 'Closed' || t.status === 'Verified').length;
-    const amPending = amThisMonth.length - amDone;
-    const amLate = (MP.amMasters || []).filter(m => m.active && m.nextDueDate && m.nextDueDate < todayIso).length;
-
-    const joOpen = jos.filter(t => ['Open', 'Waiting Review', 'Approved', 'Assigned'].includes(t.status)).length;
-    const allOnProg = [...jos, ...ams].filter(t => t.status === 'On Progress').length;
-    const allCompleted = [...jos, ...ams].filter(t => ['Completed', 'Verified', 'Closed'].includes(t.status)).length;
-
-    // Produktivitas per PIC
-    const picStats = {};
-    [...jos, ...ams].forEach(t => {
-      const pic = t.picName || 'Belum Ditugaskan';
-      if (!picStats[pic]) picStats[pic] = { total: 0, done: 0 };
-      picStats[pic].total++;
-      if (['Completed', 'Verified', 'Closed'].includes(t.status)) picStats[pic].done++;
-    });
-    const picRank = Object.entries(picStats).sort((a, b) => b[1].done - a[1].done).slice(0, 6);
-
-    // Pemakaian Sparepart
-    const partsUsed = [];
-    [...jos, ...ams].forEach(t => (t.partsOrdered || []).forEach(p => partsUsed.push({ ...p, ticketId: t.id, machine: t.machineName })));
-
-    return wrapMpShell('mp_menu', `
-      <div class="space-y-4">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">Total JO Masuk</div><div class="text-2xl font-extrabold text-brand tabular-nums mt-0.5">${jos.length}</div><div class="text-[10px] text-[#E9730C]">Open/Antrean: ${joOpen}</div></div>
-          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">On Progress (JO+AM)</div><div class="text-2xl font-extrabold text-[#5D36FF] tabular-nums mt-0.5">${allOnProg}</div><div class="text-[10px] text-[#107E3E]">Selesai: ${allCompleted}</div></div>
-          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">AM Bulan Ini (${curYm})</div><div class="text-2xl font-extrabold text-[#107E3E] tabular-nums mt-0.5">${amDone}/${amThisMonth.length}</div><div class="text-[10px] text-[#6A6D70]">Belum selesai: ${amPending}</div></div>
-          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">Mesin Terlambat AM</div><div class="text-2xl font-extrabold ${amLate > 0 ? 'text-[#BB0000]' : 'text-[#107E3E]'} tabular-nums mt-0.5">${amLate}</div><div class="text-[10px] text-[#6A6D70]">Total Master: ${MP.amMasters.length} mesin</div></div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="sap-card rounded-xl p-4 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-bold uppercase text-[#354A5F]">Produktivitas Tim MO Project</h3>
-              <span class="text-[10px] text-[#6A6D70]">Selesai / Total</span>
+  // 7.2 INPUT NOTIFIKASI JO PROJECT
+  function viewMpJoInput() {
+    const machineNames = [...new Set((state.machines || []).map(m => m.nama))].sort();
+    const u = state.currentUser || {};
+    return `
+      <div class="max-w-lg mx-auto sap-card rounded-xl overflow-hidden">
+        <form onsubmit="mpSubmitJoForm(event)" class="p-4 space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2 bg-[#F3F5F7] p-2.5 rounded-lg">
+            <div><span class="block text-[9px] text-[#6A6D70] font-bold">PELAPOR</span><strong class="truncate block">${escapeHtml(u.idUser)}</strong></div>
+            <div><span class="block text-[9px] text-[#6A6D70] font-bold">GRUP / ROLE</span><strong>${escapeHtml(u.role)} • ${escapeHtml(u.grup)}</strong></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold mb-1">Nama Mesin *</label>
+              <input id="mpJoMachine" list="mpMachineList" required placeholder="Pilih atau ketik nama mesin" class="sap-input px-2.5 py-2" />
+              <datalist id="mpMachineList">${machineNames.map(m => `<option value="${escapeAttr(m)}">`).join('')}</datalist>
             </div>
-            ${picRank.length === 0 ? `<div class="text-xs text-[#6A6D70]">Belum ada data pekerjaan.</div>` : picRank.map(([name, st]) => {
-              const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
-              return `
-                <div class="space-y-1">
-                  <div class="flex justify-between text-xs"><span class="font-semibold truncate">${escapeHtml(name)}</span><span class="tabular-nums font-bold text-brand">${st.done}/${st.total} (${pct}%)</span></div>
-                  <div class="h-2 bg-[#ECEEF0] rounded-full overflow-hidden"><div class="h-full btn-brand rounded-full" style="width:${pct}%"></div></div>
-                </div>
-              `;
-            }).join('')}
+            <div><label class="block font-semibold mb-1">Area / Line Produksi *</label><input id="mpJoArea" required placeholder="Contoh: BOTOL / MIXING" class="sap-input px-2.5 py-2" /></div>
           </div>
-
-          <div class="sap-card rounded-xl p-4 space-y-2.5">
-            <h3 class="text-xs font-bold uppercase text-[#354A5F]">Order Sparepart dari MO Project (${partsUsed.length})</h3>
-            ${partsUsed.length === 0 ? `<div class="text-xs text-[#6A6D70] py-4 text-center">Belum ada order sparepart dari tiket JO/AM.</div>` : `
-              <div class="divide-y max-h-48 overflow-y-auto text-xs">
-                ${partsUsed.slice(0, 8).map(p => `
-                  <div class="py-1.5 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="font-bold truncate"><span class="font-mono text-brand">${escapeHtml(p.mid)}</span> ${escapeHtml(p.partName)}</div>
-                      <div class="text-[10px] text-[#6A6D70]">${escapeHtml(p.ticketId)} • ${escapeHtml(p.machine)}</div>
-                    </div>
-                    <span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold shrink-0">x${p.qty}</span>
-                  </div>
-                `).join('')}
-              </div>
-            `}
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="block font-semibold mb-1">Kategori Pekerjaan *</label><select id="mpJoCat" class="sap-input px-2.5 py-2">${JO_CATEGORIES.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}</select></div>
+            <div><label class="block font-semibold mb-1">Prioritas *</label><select id="mpJoPrio" class="sap-input px-2.5 py-2">${JO_PRIORITIES.map(p => `<option value="${p}" ${p === 'Medium' ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
           </div>
-        </div>
+          <div><label class="block font-semibold mb-1">Deskripsi Masalah / Kebutuhan *</label><textarea id="mpJoDesc" required rows="3" placeholder="Jelaskan pekerjaan project yang dibutuhkan..." class="sap-input p-2.5"></textarea></div>
+          <div>
+            <div class="flex justify-between mb-1"><label class="font-semibold">Foto Kondisi Aktual (Before)</label><button type="button" onclick="mpSampleJoBefore()" class="text-[11px] text-brand font-bold">Foto Contoh</button></div>
+            <label class="border-2 border-dashed border-[#BFC6CE] rounded-xl p-3.5 flex flex-col items-center cursor-pointer bg-[#F8FAFC]">
+              ${svgIcon('camera', 'w-5 h-5 text-brand mb-1')}
+              <span class="text-xs text-[#6A6D70]">Ketuk untuk Ambil / Pilih Foto</span>
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="mpUploadJoBefore(event)" />
+            </label>
+            <img id="mpJoPrevBefore" class="hidden mt-2 w-full h-28 object-cover rounded-lg border" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl btn-brand font-bold text-xs uppercase shadow">Kirim ke Wadah Tiket Admin</button>
+        </form>
       </div>
-    `);
+    `;
   }
 
-  function viewMpJo() {
-    const tab = MP.ui.joTab || 'list';
-    const machineNames = [...new Set((state.machines || []).map(m => m.nama))].sort();
-    const list = (MP.joTickets || []).filter(t => {
-      if (MP.ui.joFilterStatus !== 'ALL' && t.status !== MP.ui.joFilterStatus) return false;
-      const q = (MP.ui.joSearch || '').toLowerCase().trim();
-      if (!q) return true;
-      return `${t.id} ${t.machineName} ${t.area} ${t.description} ${t.picName} ${t.reporterName}`.toLowerCase().includes(q);
+  // 7.3 WADAH TIKET ADMIN / STAFF PROJECT (ANTREAN REVIEW, ASSIGN PIC & VERIFIKASI)
+  function viewMpAdminQueue() {
+    const canReview = canMpAction('mp_act_review_jo') || isAdminNS();
+    const all = getAllCombinedTickets();
+    const needReview = all.filter(t => ['Open', 'Waiting Review', 'Approved', 'Pending'].includes(t.status));
+    const needVerify = all.filter(t => t.status === 'Completed');
+
+    const tab = MP.ui.adminTab || 'review';
+    let baseList = tab === 'review' ? needReview : tab === 'verify' ? needVerify : all.filter(t => t.status !== 'Closed');
+    const q = (MP.ui.adminSearch || '').toLowerCase().trim();
+    const filtered = baseList.filter(t => {
+      if (MP.ui.adminTypeFilter !== 'ALL' && t.type !== MP.ui.adminTypeFilter) return false;
+      return !q || `${t.id} ${t.machineName} ${t.area} ${t.picName} ${t.reporterName} ${t.description || ''}`.toLowerCase().includes(q);
     });
 
-    return wrapMpShell('mp_jo', `
+    return `
       <div class="space-y-3">
+        <div class="rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${canReview ? 'bg-[#EAF8F0] border-[#BAE8CD] text-[#107E3E]' : 'bg-[#FEF3E8] border-[#FAD4B4] text-[#B45309]'}">
+          ${canReview ? '✓ Wadah Tiket Admin / Staff Project: Review JO masuk, tugaskan PIC ke Wadah MO, dan verifikasi laporan selesai.' : '🔒 Mode Lihat: Hanya Admin / Staff Project yang dapat menugaskan PIC & verifikasi.'}
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex bg-white border rounded-xl p-1 gap-1 overflow-x-auto">
+            <button type="button" onclick="MP.ui.adminTab='review'; MP.ui.adminLimit=30; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'review' ? 'bg-[#354A5F] text-white' : 'text-[#6A6D70]'}">Antrean Assign (${needReview.length})</button>
+            <button type="button" onclick="MP.ui.adminTab='verify'; MP.ui.adminLimit=30; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'verify' ? 'bg-[#107E3E] text-white' : 'text-[#6A6D70]'}">Butuh Verifikasi (${needVerify.length})</button>
+            <button type="button" onclick="MP.ui.adminTab='all'; MP.ui.adminLimit=30; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'all' ? 'bg-[#0A6ED1] text-white' : 'text-[#6A6D70]'}">Semua Aktif (${all.filter(t => t.status !== 'Closed').length})</button>
+          </div>
           <div class="flex gap-1.5">
-            <button type="button" onclick="MP.ui.joTab='list'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'list' ? 'btn-brand' : 'bg-white border text-[#354A5F]'}">Daftar Tiket JO (${MP.joTickets.length})</button>
-            ${canMpAction('mp_act_create_jo') ? `<button type="button" onclick="MP.ui.joTab='create'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'create' ? 'bg-[#107E3E] text-white' : 'bg-white border text-[#107E3E]'}">+ Input Notifikasi JO</button>` : ''}
+            ${['ALL', 'JO', 'AM'].map(tp => `<button type="button" onclick="MP.ui.adminTypeFilter='${tp}'; renderCurrentView();" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border ${MP.ui.adminTypeFilter === tp ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${tp === 'ALL' ? 'Semua' : tp}</button>`).join('')}
           </div>
         </div>
 
-        ${tab === 'create' ? `
-          <div class="max-w-xl mx-auto sap-card rounded-xl p-4">
-            <form onsubmit="mpSubmitJoForm(event)" class="space-y-3 text-xs">
-              <div class="font-bold text-sm text-[#354A5F] border-b pb-2">Form Pengajuan Job Order (JO Project)</div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block font-semibold mb-1">Nama Mesin *</label>
-                  <input id="mpJoMachine" list="mpMachineList" required placeholder="Pilih atau ketik nama mesin" class="sap-input px-2.5 py-2" />
-                  <datalist id="mpMachineList">${machineNames.map(m => `<option value="${escapeAttr(m)}">`).join('')}</datalist>
-                </div>
-                <div>
-                  <label class="block font-semibold mb-1">Area / Line Produksi *</label>
-                  <input id="mpJoArea" required placeholder="Contoh: BOTOL / LINE 5" class="sap-input px-2.5 py-2" />
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-2.5">
-                <div><label class="block font-semibold mb-1">Kategori Pekerjaan *</label><select id="mpJoCat" class="sap-input px-2.5 py-2">${JO_CATEGORIES.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}</select></div>
-                <div><label class="block font-semibold mb-1">Prioritas *</label><select id="mpJoPrio" class="sap-input px-2.5 py-2">${JO_PRIORITIES.map(p => `<option value="${p}" ${p === 'Medium' ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
-              </div>
-              <div><label class="block font-semibold mb-1">Deskripsi Masalah / Kebutuhan *</label><textarea id="mpJoDesc" required rows="3" placeholder="Jelaskan pekerjaan yang dibutuhkan..." class="sap-input p-2.5"></textarea></div>
-              <div>
-                <div class="flex justify-between mb-1"><label class="font-semibold">Foto Kondisi Aktual (Before)</label><button type="button" onclick="mpSampleJoBefore()" class="text-[11px] text-brand font-bold">Foto Contoh</button></div>
-                <input type="file" accept="image/*" capture="environment" onchange="mpUploadJoBefore(event)" class="text-xs" />
-                <img id="mpJoPrevBefore" class="hidden mt-2 w-full h-28 object-cover rounded-lg border" />
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl btn-brand font-bold text-xs uppercase shadow">Kirim Pengajuan JO Project</button>
-            </form>
-          </div>
-        ` : `
-          <div class="sap-card rounded-xl p-3 flex flex-col sm:flex-row gap-2">
-            <input type="search" value="${escapeAttr(MP.ui.joSearch)}" oninput="MP.ui.joSearch=this.value; renderCurrentView();" placeholder="Cari nomor JO, mesin, pelapor, PIC..." class="sap-input px-3 py-1.5 text-xs flex-1" />
-            <select onchange="MP.ui.joFilterStatus=this.value; renderCurrentView();" class="sap-input px-2.5 py-1.5 text-xs sm:w-44 font-semibold">
-              <option value="ALL">Semua Status</option>
-              ${JO_STATUSES.map(st => `<option value="${st}" ${MP.ui.joFilterStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
-            </select>
-          </div>
+        <div class="sap-card rounded-xl p-2.5">
+          <input type="search" value="${escapeAttr(MP.ui.adminSearch)}" oninput="MP.ui.adminSearch=this.value; renderCurrentView();" placeholder="Cari nomor tiket, mesin, area, PIC..." class="sap-input px-3 py-1.5 text-xs" />
+        </div>
+
+        ${filtered.length === 0 ? `<div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Wadah ini sedang kosong.</div>` : `
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            ${list.length === 0 ? `<div class="col-span-full sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Tidak ada tiket JO Project.</div>` : list.map(t => {
-              const canReview = canMpAction('mp_act_review_jo') || isAdminNS();
-              const canExec = canMpAction('mp_act_exec_mo') || isAdminNS();
-              const canOrder = canMpAction('mp_act_order_part');
-              return `
-                <div class="sap-card rounded-xl overflow-hidden flex flex-col">
-                  <div class="px-3 py-2 bg-[#F8FAFC] border-b flex items-center justify-between gap-1.5">
-                    <div class="flex items-center gap-1.5"><span class="font-mono font-bold text-[11px] text-brand">${escapeHtml(t.id)}</span>${mpPriorityBadge(t.priority)}</div>
-                    ${mpStatusBadge(t.status)}
-                  </div>
-                  <div class="p-3 flex gap-3 items-start flex-1">
-                    ${t.fotoBefore ? `<img src="${escapeAttr(t.fotoBefore)}" onclick="viewPhotoLightbox(this.src, '${escapeAttr(t.id)} - ${escapeAttr(t.machineName)}')" class="w-16 h-16 rounded-lg object-cover border shrink-0 cursor-zoom-in" />` : ''}
-                    <div class="min-w-0 flex-1 space-y-0.5 text-xs">
-                      <div class="font-bold text-sm truncate">${escapeHtml(t.machineName)}</div>
-                      <div class="text-[11px] text-[#6A6D70]">${escapeHtml(t.area)} • ${escapeHtml(t.category)}</div>
-                      <div class="text-[11px] text-[#6A6D70]">Pelapor: <strong>${escapeHtml(t.reporterName)}</strong></div>
-                      <div class="text-[11px] text-brand font-semibold">PIC: ${escapeHtml(t.picName || 'Belum ditentukan')}</div>
-                      ${t.status === 'On Progress' && t.startedAt ? `<div class="text-[11px] font-mono font-bold text-[#BB0000]" data-timer-start="${t.startedAt}">${fmtDurationLive(t.startedAt)}</div>` : ''}
-                    </div>
-                  </div>
-                  <div class="px-3 pb-2.5 text-xs space-y-1.5">
-                    <div>${escapeHtml(t.description)}</div>
-                    ${(t.partsOrdered || []).length ? `<div class="text-[10.5px] bg-[#EBF4FD] text-brand px-2 py-1 rounded">📦 Order Part: ${t.partsOrdered.map(p => `${escapeHtml(p.partName)} (x${p.qty})`).join(', ')}</div>` : ''}
-                    ${t.reportNote ? `<div class="text-[10.5px] bg-[#EAF8F0] text-[#107E3E] px-2 py-1 rounded">✓ ${escapeHtml(t.reportNote)}</div>` : ''}
-                  </div>
-                  <div class="px-3 py-2 bg-[#F8FAFC] border-t flex flex-wrap gap-1.5">
-                    ${canReview && ['Open', 'Waiting Review', 'Approved', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpOpenAssignModal('JO', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg btn-brand text-[11px] font-bold">Review / Assign</button>` : ''}
-                    ${canExec && ['Assigned', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpChangeStatus('JO', '${escapeAttr(t.id)}', 'On Progress')" class="flex-1 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">Mulai Kerja</button>` : ''}
-                    ${canExec && t.status === 'On Progress' ? `<button type="button" onclick="mpOpenCompleteModal('JO', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Selesai</button>` : ''}
-                    ${canOrder && ['Assigned', 'On Progress', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpOpenOrderPartModal('JO', '${escapeAttr(t.id)}')" class="px-2.5 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-[11px] font-bold">ORDER</button>` : ''}
-                    ${canReview && t.status === 'Completed' ? `<button type="button" onclick="mpVerifyAndClose('JO', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Verifikasi &amp; Close</button>` : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
+            ${filtered.slice(0, MP.ui.adminLimit || 30).map(t => renderMpTicketCard(t, 'ADMIN')).join('')}
           </div>
+          ${filtered.length > (MP.ui.adminLimit || 30) ? `
+            <div class="text-center pt-1">
+              <button type="button" onclick="MP.ui.adminLimit=(MP.ui.adminLimit||30)+30; renderCurrentView();" class="px-4 py-2 rounded-lg btn-brand text-xs font-bold">Tampilkan 30 Tiket Lagi (${filtered.length - (MP.ui.adminLimit || 30)} tersisa)</button>
+            </div>
+          ` : ''}
         `}
       </div>
-    `);
+    `;
   }
 
-  function viewMpAm() {
-    const tab = MP.ui.amTab || 'tickets';
-    const canManage = canMpAction('mp_act_manage_am') || isAdminNS();
-    const canExec = canMpAction('mp_act_exec_mo') || isAdminNS();
-    const canReview = canMpAction('mp_act_review_jo') || isAdminNS();
-    const canOrder = canMpAction('mp_act_order_part');
+  // 7.4 WADAH WORK ORDER MO (KHUSUS PEKERJAAN MO YANG DITUGASKAN)
+  function viewMpMoWo() {
+    const u = state.currentUser;
+    const role = getNormalizedRole(u);
+    const all = getAllCombinedTickets();
+    const myTickets = all.filter(t => role === 'MO' ? (t.picName === u?.idUser) : !!t.picName);
 
-    const tickets = (MP.amTickets || []).filter(t => {
-      if (MP.ui.amFilterStatus !== 'ALL' && t.status !== MP.ui.amFilterStatus) return false;
-      const q = (MP.ui.amSearch || '').toLowerCase().trim();
+    const activeList = myTickets.filter(t => ['Assigned', 'On Progress', 'Pending'].includes(t.status));
+    const doneList = myTickets.filter(t => ['Completed', 'Verified', 'Closed'].includes(t.status));
+
+    const tab = MP.ui.moTab || 'active';
+    const q = (MP.ui.moSearch || '').toLowerCase().trim();
+    const filtered = (tab === 'active' ? activeList : doneList).filter(t => {
+      if (MP.ui.moTypeFilter !== 'ALL' && t.type !== MP.ui.moTypeFilter) return false;
       return !q || `${t.id} ${t.machineName} ${t.area} ${t.picName}`.toLowerCase().includes(q);
     });
 
-    return wrapMpShell('mp_am', `
+    return `
+      <div class="space-y-3">
+        <div class="rounded-xl px-3.5 py-2.5 text-xs font-semibold border bg-[#F2EEFF] border-[#D5C9FF] text-[#5D36FF]">
+          🔧 Wadah Work Order MO (${role === 'MO' ? escapeHtml(u.idUser) : 'Semua PIC MO'}): Jalankan tugas JO/AM, isi checklist Basic Condition, ORDER sparepart, lalu lapor selesai.
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex bg-white border rounded-xl p-1 gap-1">
+            <button type="button" onclick="MP.ui.moTab='active'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'active' ? 'bg-[#5D36FF] text-white' : 'text-[#6A6D70]'}">Tugas Aktif (${activeList.length})</button>
+            <button type="button" onclick="MP.ui.moTab='done'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'done' ? 'bg-[#107E3E] text-white' : 'text-[#6A6D70]'}">Selesai / Menunggu Verif (${doneList.length})</button>
+          </div>
+          <div class="flex gap-1.5">
+            ${['ALL', 'JO', 'AM'].map(tp => `<button type="button" onclick="MP.ui.moTypeFilter='${tp}'; renderCurrentView();" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border ${MP.ui.moTypeFilter === tp ? 'bg-[#354A5F] text-white border-[#354A5F]' : 'bg-white text-[#354A5F]'}">${tp === 'ALL' ? 'Semua' : tp}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="sap-card rounded-xl p-2.5">
+          <input type="search" value="${escapeAttr(MP.ui.moSearch)}" oninput="MP.ui.moSearch=this.value; renderCurrentView();" placeholder="Cari tiket, mesin, area..." class="sap-input px-3 py-1.5 text-xs" />
+        </div>
+
+        ${filtered.length === 0 ? `<div class="sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Tidak ada Work Order MO di tab ini.</div>` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${filtered.map(t => renderMpTicketCard(t, 'MO')).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  // Kartu Tiket Terpadu untuk Wadah Admin & Wadah MO
+  function renderMpTicketCard(t, mode) {
+    const canReview = canMpAction('mp_act_review_jo') || isAdminNS();
+    const canExec = canMpAction('mp_act_exec_mo') || isAdminNS();
+    const canOrder = canMpAction('mp_act_order_part');
+    const isAm = t.type === 'AM';
+    const doneCnt = isAm ? (t.checklistItems || []).filter(c => c.done).length : 0;
+    const totCnt = isAm ? (t.checklistItems || []).length : 0;
+    const abnRefs = isAm ? getMachineInspectionRefs(t.machineName) : [];
+
+    return `
+      <div class="sap-card rounded-xl overflow-hidden flex flex-col">
+        <div class="px-3 py-2 bg-[#F8FAFC] border-b flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${mpTypeBadge(t.type)}
+            <span class="font-mono font-bold text-[11px] text-[#354A5F]">${escapeHtml(t.id)}</span>
+            ${mpPriorityBadge(t.priority)}
+          </div>
+          ${mpStatusBadge(t.status)}
+        </div>
+
+        <div class="p-3 space-y-2 text-xs flex-1">
+          <div class="flex gap-2.5 items-start">
+            ${t.fotoBefore ? `<img src="${escapeAttr(t.fotoBefore)}" onclick="viewPhotoLightbox(this.src, '${escapeAttr(t.id)} - ${escapeAttr(t.machineName)}')" class="w-14 h-14 rounded-lg object-cover border shrink-0 cursor-zoom-in" />` : ''}
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex justify-between items-start gap-1">
+                <div class="font-bold text-sm truncate">${escapeHtml(t.machineName)}</div>
+                ${t.status === 'On Progress' && t.startedAt ? `<span class="font-mono font-bold text-[11px] text-[#BB0000] bg-[#FDECEC] px-1.5 py-0.5 rounded shrink-0" data-timer-start="${t.startedAt}">${fmtDurationLive(t.startedAt)}</span>` : ''}
+              </div>
+              <div class="text-[11px] text-[#6A6D70] truncate">${escapeHtml(t.area || '-')} • ${isAm ? ('Jadwal: ' + escapeHtml(t.scheduledDate || '-')) : escapeHtml(t.category || 'JO Project')}</div>
+              <div class="text-[11px] text-brand font-semibold truncate">PIC: ${escapeHtml(t.picName || 'Belum ditentukan')}</div>
+            </div>
+          </div>
+
+          <div class="text-[11.5px] text-[#22262A]">${escapeHtml(isAm ? ('Basic Condition: ' + (t.basicCondition || '-')) : (t.description || '-'))}</div>
+
+          ${isAm && totCnt > 0 ? `
+            <details class="border rounded-lg p-2 bg-[#FAFBFC]" ${mode === 'MO' && t.status === 'On Progress' ? 'open' : ''}>
+              <summary class="cursor-pointer font-bold text-[11px] text-[#354A5F]">Checklist Standar AM (${doneCnt}/${totCnt})</summary>
+              <div class="mt-2 space-y-1.5">
+                ${(t.checklistItems || []).map((c, idx) => `
+                  <label class="flex items-start gap-2 text-[11px] cursor-pointer">
+                    <input type="checkbox" ${c.done ? 'checked' : ''} ${t.status === 'Closed' ? 'disabled' : ''} onchange="mpToggleAmChecklist('${escapeAttr(t.id)}', ${idx}, this.checked)" class="mt-0.5 accent-[#107E3E]" />
+                    <span class="${c.done ? 'line-through text-[#6A6D70]' : ''}">${escapeHtml(c.label)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </details>
+          ` : ''}
+
+          ${abnRefs.length ? `<details class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-2 py-1 text-[10.5px]"><summary class="cursor-pointer font-bold text-[#E9730C]">🔎 Inspeksi / Abnormality (${abnRefs.length})</summary><div class="mt-1 space-y-1">${abnRefs.map(a => `<div><strong>${escapeHtml(a.id)}</strong>: ${escapeHtml(a.deskripsi)}</div>`).join('')}</div></details>` : ''}
+          ${(t.partsOrdered || []).length ? `<div class="text-[10.5px] bg-[#EBF4FD] text-brand px-2 py-1 rounded">📦 Order Part: ${t.partsOrdered.map(p => `${escapeHtml(p.partName)} (x${p.qty})`).join(', ')}</div>` : ''}
+          ${t.reportNote ? `<div class="text-[10.5px] bg-[#EAF8F0] text-[#107E3E] px-2 py-1 rounded">✓ Laporan: ${escapeHtml(t.reportNote)}</div>` : ''}
+        </div>
+
+        <div class="px-3 py-2 bg-[#F8FAFC] border-t flex flex-wrap gap-1.5">
+          ${mode === 'ADMIN' ? `
+            ${canReview && ['Open', 'Waiting Review', 'Approved', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpOpenAssignModal('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg btn-brand text-[11px] font-bold">Assign ke MO</button>` : ''}
+            ${canReview && t.status === 'Completed' ? `<button type="button" onclick="mpVerifyAndClose('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Verifikasi &amp; Close${isAm ? ' (Recurring)' : ''}</button>` : ''}
+          ` : `
+            ${canExec && ['Assigned', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpChangeStatus('${t.type}', '${escapeAttr(t.id)}', 'On Progress')" class="flex-1 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">Mulai Kerjakan</button>` : ''}
+            ${canExec && t.status === 'On Progress' ? `<button type="button" onclick="mpOpenCompleteModal('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Lapor Selesai</button>` : ''}
+            ${canOrder && t.status !== 'Closed' ? `<button type="button" onclick="mpOpenOrderPartModal('${t.type}', '${escapeAttr(t.id)}')" class="px-2.5 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-[11px] font-bold">ORDER</button>` : ''}
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  // 7.5 JADWAL & MASTER AM MESIN
+  function viewMpAmMasters() {
+    const canManage = canMpAction('mp_act_manage_am') || isAdminNS();
+    const tab = MP.ui.amSubTab || 'masters';
+    const q = (MP.ui.amMasterSearch || '').toLowerCase().trim();
+    const list = (MP.amMasters || []).map((m, idx) => ({ m, idx })).filter(({ m }) => !q || `${m.machineName} ${m.code} ${m.area}`.toLowerCase().includes(q));
+
+    return `
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex gap-1.5 overflow-x-auto">
-            <button type="button" onclick="MP.ui.amTab='tickets'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'tickets' ? 'btn-brand' : 'bg-white border text-[#354A5F]'}">Tiket AM Aktif (${MP.amTickets.length})</button>
-            <button type="button" onclick="MP.ui.amTab='masters'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'masters' ? 'btn-brand' : 'bg-white border text-[#354A5F]'}">Master AM Mesin (${MP.amMasters.length})</button>
-            ${canManage ? `<button type="button" onclick="MP.ui.amTab='rotation'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'rotation' ? 'bg-[#5D36FF] text-white' : 'bg-white border text-[#5D36FF]'}">Rotasi &amp; Auto-Generate</button>` : ''}
+          <div class="flex bg-white border rounded-xl p-1 gap-1">
+            <button type="button" onclick="MP.ui.amSubTab='masters'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'masters' ? 'bg-[#354A5F] text-white' : 'text-[#6A6D70]'}">Master AM Mesin (${MP.amMasters.length})</button>
+            <button type="button" onclick="MP.ui.amSubTab='rotation'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'rotation' ? 'bg-[#5D36FF] text-white' : 'text-[#6A6D70]'}">Rotasi &amp; Auto-Generate</button>
           </div>
-          ${canManage ? `<button type="button" onclick="mpRunAutoGenerateAm(true)" class="px-3 py-1.5 rounded-lg bg-[#E9730C] text-white text-xs font-bold">⚡ Generate Tiket AM Bulan Ini</button>` : ''}
+          ${canManage ? `
+            <div class="flex gap-1.5">
+              <button type="button" onclick="mpRunAutoGenerateAm(true)" class="px-3 py-1.5 rounded-lg bg-[#E9730C] text-white text-xs font-bold">⚡ Generate AM Bulan Ini</button>
+              <button type="button" onclick="mpOpenAmMasterModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand text-xs font-bold">+ Tambah Mesin</button>
+            </div>
+          ` : ''}
         </div>
 
         ${tab === 'rotation' ? `
           <div class="sap-card rounded-xl p-4 space-y-3 text-xs max-w-xl">
             <div class="font-bold text-sm text-[#354A5F]">Pengaturan Rotasi Jadwal AM Bulanan</div>
-            <p class="text-[#6A6D70]">Membagi jadwal pelaksanaan AM seluruh mesin aktif secara merata berdasarkan prioritas dan riwayat terakhir, otomatis melewati hari Minggu agar tidak ada mesin yang terlewat.</p>
+            <p class="text-[#6A6D70]">Membagi jadwal pelaksanaan AM seluruh mesin aktif secara merata berdasarkan prioritas dan riwayat terakhir, otomatis melewati hari Minggu.</p>
             <div class="flex items-end gap-2">
-              <div class="flex-1">
-                <label class="block font-bold mb-1">Kapasitas Tim MO Project (Mesin / Hari)</label>
-                <input id="mpCapInput" type="number" min="1" max="20" value="${MP.config.teamDailyCapacity || 3}" class="sap-input px-3 py-2 font-bold" />
-              </div>
+              <div class="flex-1"><label class="block font-bold mb-1">Kapasitas Tim MO Project (Mesin / Hari)</label><input id="mpCapInput" type="number" min="1" max="20" value="${MP.config.teamDailyCapacity || 3}" class="sap-input px-3 py-2 font-bold" /></div>
               <button type="button" onclick="mpRunScheduleRotation()" class="px-4 py-2 rounded-lg bg-[#5D36FF] text-white font-bold">Acak &amp; Bagi Jadwal</button>
             </div>
           </div>
-        ` : tab === 'masters' ? `
+        ` : `
           <div class="sap-card rounded-xl p-3 space-y-2.5 text-xs">
-            <div class="flex justify-between items-center gap-2">
-              <div class="font-bold text-[#354A5F]">Master Standar AM Mesin (${MP.amMasters.length} Mesin)</div>
-              ${canManage ? `<button type="button" onclick="mpOpenAmMasterModal(-1)" class="px-3 py-1.5 rounded-lg btn-brand font-bold text-xs">+ Tambah Mesin AM</button>` : ''}
-            </div>
+            <input type="search" value="${escapeAttr(MP.ui.amMasterSearch)}" oninput="MP.ui.amMasterSearch=this.value; renderCurrentView();" placeholder="Cari mesin, kode, area..." class="sap-input px-3 py-1.5 text-xs max-w-sm" />
             <div class="overflow-x-auto border rounded-lg">
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-[#F5F6F7] border-b text-[10.5px] uppercase text-[#556B82]">
                   <tr><th class="p-2">Mesin &amp; Kode</th><th class="p-2">Area</th><th class="p-2">Interval</th><th class="p-2">Jadwal Berikutnya</th><th class="p-2">Checklist</th><th class="p-2 text-right">Aksi</th></tr>
                 </thead>
                 <tbody class="divide-y">
-                  ${MP.amMasters.map((m, idx) => `
+                  ${list.slice(0, MP.ui.amMasterLimit || 40).map(({ m, idx }) => `
                     <tr class="hover:bg-[#F8FAFC]">
                       <td class="p-2"><div class="font-bold">${escapeHtml(m.machineName)}</div><div class="text-[10px] font-mono text-[#6A6D70]">${escapeHtml(m.code)}</div></td>
                       <td class="p-2">${escapeHtml(m.area)}</td>
@@ -1158,83 +1168,70 @@
                 </tbody>
               </table>
             </div>
-          </div>
-        ` : `
-          <div class="sap-card rounded-xl p-3 flex flex-col sm:flex-row gap-2">
-            <input type="search" value="${escapeAttr(MP.ui.amSearch)}" oninput="MP.ui.amSearch=this.value; renderCurrentView();" placeholder="Cari tiket AM, mesin, PIC..." class="sap-input px-3 py-1.5 text-xs flex-1" />
-            <select onchange="MP.ui.amFilterStatus=this.value; renderCurrentView();" class="sap-input px-2.5 py-1.5 text-xs sm:w-44 font-semibold">
-              <option value="ALL">Semua Status</option>
-              ${['Open', 'Assigned', 'On Progress', 'Pending', 'Completed', 'Closed'].map(st => `<option value="${st}" ${MP.ui.amFilterStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${tickets.length === 0 ? `<div class="col-span-full sap-card rounded-xl p-8 text-center text-xs text-[#6A6D70]">Belum ada tiket AM. Klik <strong>Generate Tiket AM Bulan Ini</strong> untuk membuat tiket otomatis.</div>` : tickets.map(t => {
-              const doneCnt = (t.checklistItems || []).filter(c => c.done).length;
-              const totCnt = (t.checklistItems || []).length;
-              const abnRefs = getMachineInspectionRefs(t.machineName);
-              return `
-                <div class="sap-card rounded-xl overflow-hidden flex flex-col">
-                  <div class="px-3 py-2 bg-[#FEF3E8]/70 border-b flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5"><span class="font-mono font-bold text-[11px] text-[#E9730C]">${escapeHtml(t.id)}</span>${mpPriorityBadge(t.priority)}</div>
-                    ${mpStatusBadge(t.status)}
-                  </div>
-                  <div class="p-3 space-y-2 text-xs flex-1">
-                    <div class="flex justify-between items-start gap-2">
-                      <div>
-                        <div class="font-bold text-sm">${escapeHtml(t.machineName)} <span class="text-[11px] font-normal text-[#6A6D70]">(${escapeHtml(t.area)})</span></div>
-                        <div class="text-[11px] text-[#6A6D70]">Jadwal: <strong>${escapeHtml(t.scheduledDate)}</strong> • Est: ${t.estMinutes} mnt • PIC: <strong class="text-brand">${escapeHtml(t.picName || 'Belum ditentukan')}</strong></div>
-                      </div>
-                      ${t.status === 'On Progress' && t.startedAt ? `<span class="font-mono font-bold text-[#BB0000] bg-[#FDECEC] px-2 py-0.5 rounded" data-timer-start="${t.startedAt}">${fmtDurationLive(t.startedAt)}</span>` : ''}
-                    </div>
-                    <div class="bg-[#F8FAFC] border rounded-lg p-2 text-[11px]">
-                      <strong>Basic Condition:</strong> ${escapeHtml(t.basicCondition)}
-                    </div>
-                    <details class="border rounded-lg p-2 bg-white" ${t.status === 'On Progress' ? 'open' : ''}>
-                      <summary class="cursor-pointer font-bold text-[11px] text-[#354A5F]">Checklist Standar AM (${doneCnt}/${totCnt})</summary>
-                      <div class="mt-2 space-y-1.5">
-                        ${(t.checklistItems || []).map((c, idx) => `
-                          <label class="flex items-start gap-2 text-[11px] cursor-pointer">
-                            <input type="checkbox" ${c.done ? 'checked' : ''} ${t.status === 'Closed' ? 'disabled' : ''} onchange="mpToggleAmChecklist('${escapeAttr(t.id)}', ${idx}, this.checked)" class="mt-0.5 accent-[#107E3E]" />
-                            <span class="${c.done ? 'line-through text-[#6A6D70]' : ''}">${escapeHtml(c.label)}</span>
-                          </label>
-                        `).join('')}
-                      </div>
-                    </details>
-                    ${abnRefs.length ? `<details class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-2 py-1.5 text-[10.5px]"><summary class="cursor-pointer font-bold text-[#E9730C]">🔎 Referensi Inspeksi / Abnormality (${abnRefs.length})</summary><div class="mt-1 space-y-1">${abnRefs.map(a => `<div><strong>${escapeHtml(a.id)}</strong> (${escapeHtml(a.status)}): ${escapeHtml(a.deskripsi)}</div>`).join('')}</div></details>` : ''}
-                    ${(t.partsOrdered || []).length ? `<div class="text-[10.5px] bg-[#EBF4FD] text-brand px-2 py-1 rounded">📦 Order Part: ${t.partsOrdered.map(p => `${escapeHtml(p.partName)} (x${p.qty})`).join(', ')}</div>` : ''}
-                  </div>
-                  <div class="px-3 py-2 bg-[#F8FAFC] border-t flex flex-wrap gap-1.5">
-                    ${canReview && ['Open', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpOpenAssignModal('AM', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg btn-brand text-[11px] font-bold">Assign PIC</button>` : ''}
-                    ${canExec && ['Open', 'Assigned', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpChangeStatus('AM', '${escapeAttr(t.id)}', 'On Progress')" class="flex-1 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">Mulai AM</button>` : ''}
-                    ${canExec && t.status === 'On Progress' ? `<button type="button" onclick="mpOpenCompleteModal('AM', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Selesai AM</button>` : ''}
-                    ${canOrder && t.status !== 'Closed' ? `<button type="button" onclick="mpOpenOrderPartModal('AM', '${escapeAttr(t.id)}')" class="px-2.5 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-[11px] font-bold">ORDER</button>` : ''}
-                    ${canReview && t.status === 'Completed' ? `<button type="button" onclick="mpVerifyAndClose('AM', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Verifikasi &amp; Recurring</button>` : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
+            ${list.length > (MP.ui.amMasterLimit || 40) ? `<div class="text-center"><button type="button" onclick="MP.ui.amMasterLimit=(MP.ui.amMasterLimit||40)+40; renderCurrentView();" class="px-4 py-1.5 rounded-lg btn-brand text-xs font-bold">Tampilkan Lebih Banyak (${list.length - (MP.ui.amMasterLimit || 40)} lagi)</button></div>` : ''}
           </div>
         `}
       </div>
-    `);
+    `;
   }
 
-  function getAllCombinedHistory() {
-    const jos = (MP.joTickets || []).map(t => ({ ...t, type: 'JO' }));
-    const ams = (MP.amTickets || []).map(t => ({ ...t, type: 'AM' }));
-    return [...jos, ...ams].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  // 7.6 DASHBOARD & KPI
+  function viewMpDashboard() {
+    const todayIso = fmtIsoDate(new Date()), curYm = todayIso.slice(0, 7);
+    const jos = MP.joTickets || [], ams = MP.amTickets || [];
+    const amThisMonth = ams.filter(t => t.periodKey === curYm);
+    const amDone = amThisMonth.filter(t => t.status === 'Closed' || t.status === 'Verified').length;
+    const amLate = (MP.amMasters || []).filter(m => m.active && m.nextDueDate && m.nextDueDate < todayIso).length;
+    const joOpen = jos.filter(t => ['Open', 'Waiting Review', 'Approved', 'Assigned'].includes(t.status)).length;
+    const allOnProg = [...jos, ...ams].filter(t => t.status === 'On Progress').length;
+    const allCompleted = [...jos, ...ams].filter(t => ['Completed', 'Verified', 'Closed'].includes(t.status)).length;
+
+    const picStats = {};
+    [...jos, ...ams].forEach(t => {
+      const pic = t.picName || 'Belum Ditugaskan';
+      if (!picStats[pic]) picStats[pic] = { total: 0, done: 0 };
+      picStats[pic].total++;
+      if (['Completed', 'Verified', 'Closed'].includes(t.status)) picStats[pic].done++;
+    });
+    const picRank = Object.entries(picStats).sort((a, b) => b[1].done - a[1].done).slice(0, 6);
+    const partsUsed = [];
+    [...jos, ...ams].forEach(t => (t.partsOrdered || []).forEach(p => partsUsed.push({ ...p, ticketId: t.id, machine: t.machineName })));
+
+    return `
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">Total JO Masuk</div><div class="text-2xl font-extrabold text-brand tabular-nums mt-0.5">${jos.length}</div><div class="text-[10px] text-[#E9730C]">Open/Antrean: ${joOpen}</div></div>
+          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">On Progress (JO+AM)</div><div class="text-2xl font-extrabold text-[#5D36FF] tabular-nums mt-0.5">${allOnProg}</div><div class="text-[10px] text-[#107E3E]">Selesai: ${allCompleted}</div></div>
+          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">AM Bulan Ini (${curYm})</div><div class="text-2xl font-extrabold text-[#107E3E] tabular-nums mt-0.5">${amDone}/${amThisMonth.length}</div><div class="text-[10px] text-[#6A6D70]">Belum selesai: ${amThisMonth.length - amDone}</div></div>
+          <div class="sap-card rounded-xl p-3"><div class="text-[10.5px] text-[#6A6D70] font-semibold">Mesin Terlambat AM</div><div class="text-2xl font-extrabold ${amLate > 0 ? 'text-[#BB0000]' : 'text-[#107E3E]'} tabular-nums mt-0.5">${amLate}</div><div class="text-[10px] text-[#6A6D70]">Total Master: ${MP.amMasters.length}</div></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="sap-card rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between"><h3 class="text-xs font-bold uppercase text-[#354A5F]">Produktivitas Tim MO Project</h3><span class="text-[10px] text-[#6A6D70]">Selesai / Total</span></div>
+            ${picRank.length === 0 ? `<div class="text-xs text-[#6A6D70]">Belum ada data.</div>` : picRank.map(([name, st]) => {
+              const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+              return `<div class="space-y-1"><div class="flex justify-between text-xs"><span class="font-semibold truncate">${escapeHtml(name)}</span><span class="tabular-nums font-bold text-brand">${st.done}/${st.total} (${pct}%)</span></div><div class="h-2 bg-[#ECEEF0] rounded-full overflow-hidden"><div class="h-full btn-brand rounded-full" style="width:${pct}%"></div></div></div>`;
+            }).join('')}
+          </div>
+          <div class="sap-card rounded-xl p-4 space-y-2.5">
+            <h3 class="text-xs font-bold uppercase text-[#354A5F]">Order Sparepart MO Project (${partsUsed.length})</h3>
+            ${partsUsed.length === 0 ? `<div class="text-xs text-[#6A6D70] py-4 text-center">Belum ada order sparepart.</div>` : `<div class="divide-y max-h-48 overflow-y-auto text-xs">${partsUsed.slice(0, 8).map(p => `<div class="py-1.5 flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold truncate"><span class="font-mono text-brand">${escapeHtml(p.mid)}</span> ${escapeHtml(p.partName)}</div><div class="text-[10px] text-[#6A6D70]">${escapeHtml(p.ticketId)} • ${escapeHtml(p.machine)}</div></div><span class="px-2 py-0.5 rounded bg-[#EBF4FD] text-brand font-bold shrink-0">x${p.qty}</span></div>`).join('')}</div>`}
+          </div>
+        </div>
+      </div>
+    `;
   }
 
+  // 7.7 HISTORY MO PROJECT
   function viewMpHistory() {
-    const all = getAllCombinedHistory().filter(r => {
+    const all = getAllCombinedTickets().filter(r => {
       if (MP.ui.histType !== 'ALL' && r.type !== MP.ui.histType) return false;
       if (MP.ui.histStatus !== 'ALL' && r.status !== MP.ui.histStatus) return false;
       if (MP.ui.histMonth && !String(r.createdAt || '').startsWith(MP.ui.histMonth)) return false;
       const q = (MP.ui.histSearch || '').toLowerCase().trim();
-      return !q || `${r.id} ${r.machineName} ${r.area} ${r.picName} ${r.reporterName} ${r.description} ${r.reportNote}`.toLowerCase().includes(q);
+      return !q || `${r.id} ${r.machineName} ${r.area} ${r.picName} ${r.reporterName} ${r.description || ''} ${r.reportNote || ''}`.toLowerCase().includes(q);
     });
-
-    return wrapMpShell('mp_history', `
+    return `
       <div class="sap-card rounded-xl p-3.5 space-y-3 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
           <div class="font-bold text-sm text-[#354A5F]">History MO Project (${all.length} Tiket)</div>
@@ -1252,7 +1249,7 @@
               <tr><th class="p-2.5">Tiket &amp; Jenis</th><th class="p-2.5">Mesin &amp; Area</th><th class="p-2.5">PIC &amp; Verifikator</th><th class="p-2.5">Durasi</th><th class="p-2.5">Part</th><th class="p-2.5">Status</th></tr>
             </thead>
             <tbody class="divide-y">
-              ${all.length === 0 ? `<tr><td colspan="6" class="p-6 text-center text-[#6A6D70]">Tidak ada data histori.</td></tr>` : all.map(r => `
+              ${all.length === 0 ? `<tr><td colspan="6" class="p-6 text-center text-[#6A6D70]">Tidak ada data histori.</td></tr>` : all.slice(0, 60).map(r => `
                 <tr class="hover:bg-[#F8FAFC]">
                   <td class="p-2.5 whitespace-nowrap"><div class="font-mono font-bold text-brand">${escapeHtml(r.id)}</div><div class="text-[10px] text-[#6A6D70]">${r.type} • ${fmtDate(r.createdAt)}</div></td>
                   <td class="p-2.5"><div class="font-bold">${escapeHtml(r.machineName)}</div><div class="text-[10px] text-[#6A6D70]">${escapeHtml(r.area)}</div></td>
@@ -1266,14 +1263,13 @@
           </table>
         </div>
       </div>
-    `);
+    `;
   }
 
+  // 7.8 DISPLAY TV MO PROJECT
   function viewMpTvDisplay() {
-    const activeJobs = [...(MP.joTickets || []).map(x => ({ ...x, type: 'JO Project' })), ...(MP.amTickets || []).map(x => ({ ...x, type: 'MO Project AM' }))]
-      .filter(t => t.status === 'On Progress' || t.status === 'Assigned');
+    const activeJobs = getAllCombinedTickets().filter(t => t.status === 'On Progress' || t.status === 'Assigned');
     const cms = state.themeCms || {};
-
     return `
       <div class="fixed inset-0 text-slate-100 z-50 flex flex-col overflow-hidden" style="background-color:${cms.tvBgColor || '#090F1D'}">
         <div class="bg-black/30 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -1293,16 +1289,12 @@
           </div>
         </div>
         <div class="flex-1 overflow-y-auto p-5 space-y-4">
-          ${activeJobs.length === 0 ? `
-            <div class="bg-[#111C33] border border-emerald-500/40 rounded-2xl p-12 text-center text-emerald-400 text-lg font-extrabold">
-              ✓ TIDAK ADA PEKERJAAN MO PROJECT YANG SEDANG BERLANGSUNG SAAT INI
-            </div>
-          ` : `
+          ${activeJobs.length === 0 ? `<div class="bg-[#111C33] border border-emerald-500/40 rounded-2xl p-12 text-center text-emerald-400 text-lg font-extrabold">✓ TIDAK ADA PEKERJAAN MO PROJECT YANG SEDANG BERLANGSUNG SAAT INI</div>` : `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               ${activeJobs.map(t => `
                 <div class="bg-[#111C33] border-2 ${t.status === 'On Progress' ? 'border-blue-500' : 'border-purple-500/70'} rounded-2xl p-4 space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${t.type === 'JO Project' ? 'bg-blue-600 text-white' : 'bg-amber-500 text-slate-950'}">${escapeHtml(t.type)}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${t.type === 'JO' ? 'bg-blue-600 text-white' : 'bg-amber-500 text-slate-950'}">${t.type === 'JO' ? 'JO Project' : 'MO Project AM'}</span>
                     <span class="font-mono text-xl font-extrabold text-amber-300 tabular-nums" data-timer-start="${t.startedAt || t.createdAt}">${fmtDurationLive(t.startedAt || t.createdAt)}</span>
                   </div>
                   <div>
@@ -1324,7 +1316,7 @@
   }
 
   // =========================================================================
-  // 8. MATRIKS RBAC MO PROJECT DI ADMIN PANEL & HOOK NAVIGASI UTAMA
+  // 8. MATRIKS RBAC & HOOK NAVIGASI ANTI-404
   // =========================================================================
   function renderMpRbacMatrixHtml() {
     ensureMpPerms();
@@ -1364,15 +1356,12 @@
     `;
   }
 
-  // Anti-404 Hook: tangani langsung semua rute mp_* agar tidak diblokir oleh menu-seo-404.js
   const _origNavMp = navigateTo;
   navigateTo = function (view, extra = null) {
     const v = String(view || '').trim();
     if (v.startsWith('mp_')) {
       if (!state.currentUser) { state.currentView = 'login'; renderAll(); return; }
-      if (MP_SUBMENUS_META.some(m => m.id === v) && !canMpMenu(v)) {
-        return showToast('Akses sub-menu MO Project ini tidak diaktifkan untuk role Anda.', 'error');
-      }
+      if (!canMpMenu(v)) return showToast('Akses sub-menu MO Project ini tidak diaktifkan untuk role Anda.', 'error');
       if (typeof reconcileShiftHandovers === 'function') reconcileShiftHandovers(true);
       state.currentView = v;
       document.getElementById('notifPanel')?.classList.add('hidden');
@@ -1404,9 +1393,9 @@
   const _origBadgesMp = getAllBadges;
   getAllBadges = function () {
     const b = _origBadgesMp();
-    const activeJo = (MP.joTickets || []).filter(t => t.status !== 'Closed').length;
-    const activeAm = (MP.amTickets || []).filter(t => t.status !== 'Closed').length;
-    b.mo_project = activeJo + activeAm;
+    const sub = getMpSubBadges();
+    const role = getNormalizedRole(state.currentUser);
+    b.mo_project = role === 'MO' ? sub.mp_mo_wo : (sub.mp_admin_queue + sub.mp_mo_wo);
     return b;
   };
 
@@ -1419,11 +1408,14 @@
       return;
     }
     const mpTitles = {
-      mp_menu: ['MO PROJECT', 'Dashboard, JO Project, AM & TV Monitoring'],
-      mp_jo: ['JO PROJECT', 'Job Order & Penugasan Tim Project'],
-      mp_am: ['MO PROJECT AM', 'Autonomous Maintenance & Auto-Recurring'],
-      mp_history: ['HISTORY MO PROJECT', 'Arsip Pekerjaan JO & AM'],
-      mp_tv: ['DISPLAY MO PROJECT', 'TV Monitoring']
+      mp_menu: ['MO PROJECT', 'Job Order, Autonomous Maintenance & TV'],
+      mp_jo_input: ['Input Notifikasi JO', 'MO PROJECT'],
+      mp_admin_queue: ['Wadah Tiket Admin', 'Review, Assign PIC & Verifikasi'],
+      mp_mo_wo: ['Wadah Work Order MO', 'Eksekusi JO & AM'],
+      mp_am_master: ['Jadwal & Master AM', 'MO PROJECT'],
+      mp_dashboard: ['Dashboard & KPI', 'MO PROJECT'],
+      mp_history: ['History MO Project', 'Arsip JO & AM'],
+      mp_tv: ['Display MO Project', 'TV Monitoring']
     };
     if (mpTitles[state.currentView]) {
       const [t, sub] = mpTitles[state.currentView];
@@ -1441,9 +1433,12 @@
     const v = state.currentView || '';
     const el = document.getElementById('appContainer');
     if (state.currentUser && v.startsWith('mp_') && el) {
-      if (v === 'mp_menu') el.innerHTML = viewMpDashboard();
-      else if (v === 'mp_jo') el.innerHTML = viewMpJo();
-      else if (v === 'mp_am') el.innerHTML = viewMpAm();
+      if (v === 'mp_menu') el.innerHTML = viewMpLauncher();
+      else if (v === 'mp_jo_input') el.innerHTML = viewMpJoInput();
+      else if (v === 'mp_admin_queue') el.innerHTML = viewMpAdminQueue();
+      else if (v === 'mp_mo_wo') el.innerHTML = viewMpMoWo();
+      else if (v === 'mp_am_master') el.innerHTML = viewMpAmMasters();
+      else if (v === 'mp_dashboard') el.innerHTML = viewMpDashboard();
       else if (v === 'mp_history') el.innerHTML = viewMpHistory();
       else if (v === 'mp_tv') el.innerHTML = viewMpTvDisplay();
       return;
