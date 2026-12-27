@@ -1059,7 +1059,7 @@
       {
         role: 'ai',
         time: new Date().toISOString(),
-        text: 'Halo! Saya AI Sparepart STD PT Jepang. Tanyakan kode MID, nama sparepart, atau daftar sparepart standar mesin (dalam Bahasa Indonesia atau Inggris).',
+        text: spCopyText('aiGreeting'),
         cards: []
       }
     ]),
@@ -1080,6 +1080,103 @@
     }
   };
   SP.config.duplicateMids = detectDuplicateMids(SP.master);
+
+  // === FLEXIBLE ADMIN COPY / GREETING CONFIG (SP_COPY) ===
+  const SP_COPY_KEY = 'lumaint_sp_copy_v1';
+  const DEFAULT_SP_COPY = {
+    brandTitle: 'Sparepart STD PT Jepang',
+    brandSubtitle: 'AI Sparepart, Katalog Standar MID & Permintaan Part',
+    menuSpAi: 'AI Sparepart',
+    menuSpCatalog: 'Pencarian & Permintaan',
+    menuSpHistory: 'History Permintaan',
+    menuSpAdmin: 'Master & Konfigurasi',
+    descSpAi: 'Asisten pencarian MID & sparepart standar perusahaan',
+    descSpCatalog: 'Cari MID, pilih part & ajukan Permintaan Sparepart',
+    descSpHistory: 'Riwayat permintaan & status notifikasi WA Atasan',
+    descSpAdmin: 'GSheet, Master MID, Mapping Atasan & Webhook WA',
+    adminTabGsheet: '1. GSheet & WA',
+    adminTabMaster: '2. Master ({masterCount})',
+    adminTabSupervisors: '3. Mapping Atasan',
+    adminTabCopy: '4. Tulisan & Sapaan',
+    aiHeaderTitle: 'AI Sparepart STD PT Jepang',
+    aiHeaderSubtitle: 'Database resmi ({count} MID) • ID / EN',
+    aiGreeting: 'Halo! Saya AI Sparepart STD PT Jepang. Tanyakan kode MID, nama sparepart, atau daftar sparepart standar mesin (dalam Bahasa Indonesia atau Inggris).',
+    aiNotFoundText: 'Sparepart tidak ditemukan dalam database Sparepart STD PT Jepang.',
+    catalogTitle: 'Pencarian & Permintaan Sparepart',
+    catalogSubtitle: 'Sparepart STD PT Jepang',
+    historyTitle: 'History Permintaan Sparepart',
+    historySubtitle: 'Riwayat & Status Notifikasi WhatsApp',
+    adminTitle: 'Master & Konfigurasi Sparepart',
+    adminSubtitle: 'Admin Sparepart STD PT Jepang'
+  };
+
+  SP.copy = { ...DEFAULT_SP_COPY, ...(safeGet(SP_COPY_KEY, {}) || {}) };
+
+  function spCopyText(key, vars = {}) {
+    let tpl = (SP.copy && SP.copy[key]) || DEFAULT_SP_COPY[key] || '';
+    Object.keys(vars).forEach(k => {
+      tpl = tpl.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+    });
+    return tpl;
+  }
+
+  // Seed initial greeting if still default
+  if (Array.isArray(SP.chat) && SP.chat.length === 1 && SP.chat[0].role === 'ai' && !safeGet('lumaint_sp_copy_seeded', false)) {
+    SP.chat[0].text = spCopyText('aiGreeting');
+  }
+
+  window.spSaveCopyConfig = async function (e) {
+    if (e) e.preventDefault();
+    if (!isAdminNS()) return showToast('Khusus Admin.', 'error');
+    const prevGreeting = SP.copy.aiGreeting;
+    SP.copy = {
+      brandTitle: (document.getElementById('spCopyBrandTitle')?.value || '').trim() || DEFAULT_SP_COPY.brandTitle,
+      brandSubtitle: (document.getElementById('spCopyBrandSubtitle')?.value || '').trim() || DEFAULT_SP_COPY.brandSubtitle,
+      menuSpAi: (document.getElementById('spCopyMenuAi')?.value || '').trim() || DEFAULT_SP_COPY.menuSpAi,
+      menuSpCatalog: (document.getElementById('spCopyMenuCatalog')?.value || '').trim() || DEFAULT_SP_COPY.menuSpCatalog,
+      menuSpHistory: (document.getElementById('spCopyMenuHistory')?.value || '').trim() || DEFAULT_SP_COPY.menuSpHistory,
+      menuSpAdmin: (document.getElementById('spCopyMenuAdmin')?.value || '').trim() || DEFAULT_SP_COPY.menuSpAdmin,
+      descSpAi: (document.getElementById('spCopyDescAi')?.value || '').trim() || DEFAULT_SP_COPY.descSpAi,
+      descSpCatalog: (document.getElementById('spCopyDescCatalog')?.value || '').trim() || DEFAULT_SP_COPY.descSpCatalog,
+      descSpHistory: (document.getElementById('spCopyDescHistory')?.value || '').trim() || DEFAULT_SP_COPY.descSpHistory,
+      descSpAdmin: (document.getElementById('spCopyDescAdmin')?.value || '').trim() || DEFAULT_SP_COPY.descSpAdmin,
+      adminTabGsheet: (document.getElementById('spCopyTabGsheet')?.value || '').trim() || DEFAULT_SP_COPY.adminTabGsheet,
+      adminTabMaster: (document.getElementById('spCopyTabMaster')?.value || '').trim() || DEFAULT_SP_COPY.adminTabMaster,
+      adminTabSupervisors: (document.getElementById('spCopyTabSupervisors')?.value || '').trim() || DEFAULT_SP_COPY.adminTabSupervisors,
+      adminTabCopy: (document.getElementById('spCopyTabCopy')?.value || '').trim() || DEFAULT_SP_COPY.adminTabCopy,
+      aiHeaderTitle: (document.getElementById('spCopyAiTitle')?.value || '').trim() || DEFAULT_SP_COPY.aiHeaderTitle,
+      aiHeaderSubtitle: (document.getElementById('spCopyAiSub')?.value || '').trim() || DEFAULT_SP_COPY.aiHeaderSubtitle,
+      aiGreeting: (document.getElementById('spCopyGreeting')?.value || '').trim() || DEFAULT_SP_COPY.aiGreeting,
+      aiNotFoundText: (document.getElementById('spCopyNotFound')?.value || '').trim() || DEFAULT_SP_COPY.aiNotFoundText,
+      catalogTitle: (document.getElementById('spCopyCatTitle')?.value || '').trim() || DEFAULT_SP_COPY.catalogTitle,
+      catalogSubtitle: (document.getElementById('spCopyCatSub')?.value || '').trim() || DEFAULT_SP_COPY.catalogSubtitle,
+      historyTitle: (document.getElementById('spCopyHistTitle')?.value || '').trim() || DEFAULT_SP_COPY.historyTitle,
+      historySubtitle: (document.getElementById('spCopyHistSub')?.value || '').trim() || DEFAULT_SP_COPY.historySubtitle,
+      adminTitle: (document.getElementById('spCopyAdminTitle')?.value || '').trim() || DEFAULT_SP_COPY.adminTitle,
+      adminSubtitle: (document.getElementById('spCopyAdminSub')?.value || '').trim() || DEFAULT_SP_COPY.adminSubtitle
+    };
+    safeSet(SP_COPY_KEY, SP.copy);
+    safeSet('lumaint_sp_copy_seeded', true);
+    if (Array.isArray(SP.chat) && SP.chat.length > 0 && SP.chat[0].role === 'ai' && SP.chat[0].text === prevGreeting) {
+      SP.chat[0].text = SP.copy.aiGreeting;
+      spSaveLocal();
+    }
+    await spSyncToSupabase('sp_copy', SP.copy);
+    renderChrome();
+    renderCurrentView();
+    showToast('Tulisan & kalimat sapaan Sparepart berhasil disimpan!');
+  };
+
+  window.spResetCopyConfig = async function () {
+    if (!isAdminNS()) return showToast('Khusus Admin.', 'error');
+    SP.copy = { ...DEFAULT_SP_COPY };
+    safeSet(SP_COPY_KEY, SP.copy);
+    await spSyncToSupabase('sp_copy', SP.copy);
+    renderChrome();
+    renderCurrentView();
+    showToast('Tulisan & kalimat sapaan direset ke default.', 'info');
+  };
+
 
   // =========================================================================
   // 1. INTEGRASI RBAC & SINKRONISASI SUPABASE (ANTI-OVERWRITE PERMS LAMA)
@@ -1160,7 +1257,7 @@
       const { data, error } = await sbClient
         .from('app_config')
         .select('key, data')
-        .in('key', ['sp_master', 'sp_history', 'sp_config', 'sp_supervisors']);
+        .in('key', ['sp_master', 'sp_history', 'sp_config', 'sp_supervisors', 'sp_copy']);
       if (error || !data) return;
       data.forEach(row => {
         if (row.key === 'sp_master' && Array.isArray(row.data) && row.data.length) {
@@ -1174,6 +1271,8 @@
           SP.config = { ...DEFAULT_SP_CONFIG, ...row.data };
         } else if (row.key === 'sp_supervisors' && row.data && typeof row.data === 'object') {
           SP.supervisors = { ...buildDefaultSupervisorMap(), ...row.data };
+        } else if (row.key === 'sp_copy' && row.data && typeof row.data === 'object') {
+          SP.copy = { ...DEFAULT_SP_COPY, ...row.data };
         }
       });
       spSaveLocal();
@@ -1202,6 +1301,7 @@
       }
       if (key === 'sp_config' && val && typeof val === 'object') { SP.config = { ...DEFAULT_SP_CONFIG, ...val }; spSaveLocal(); return; }
       if (key === 'sp_supervisors' && val && typeof val === 'object') { SP.supervisors = { ...buildDefaultSupervisorMap(), ...val }; spSaveLocal(); return; }
+      if (key === 'sp_copy' && val && typeof val === 'object') { SP.copy = { ...DEFAULT_SP_COPY, ...val }; safeSet(SP_COPY_KEY, SP.copy); return; }
       _origApplySp(key, val);
       // Pastikan jika 'perms' lama dari server masuk, spMenus & spActions tetap terjaga!
       if (key === 'perms') ensureSpPerms();
@@ -1394,7 +1494,7 @@
         role: 'ai',
         time: new Date().toISOString(),
         notFound: true,
-        text: 'Sparepart tidak ditemukan dalam database Sparepart STD PT Jepang.',
+        text: spCopyText('aiNotFoundText'),
         cards: []
       });
     } else {
@@ -2331,17 +2431,27 @@
 
   window.spSaveSupervisorsAll = async function () {
     if (!isAdminNS()) return showToast('Khusus Admin.', 'error');
+    const allowedNames = new Set(
+      (state.users || [])
+        .filter(u => {
+          const rawRole = String(u.role || '').toUpperCase().trim();
+          const normRole = getNormalizedRole(u);
+          return rawRole === 'STAFF' || rawRole === 'ADMIN' || normRole === 'STAFF' || normRole === 'ADMIN';
+        })
+        .map(u => u.idUser)
+    );
     const nextMap = { ...SP.supervisors };
     document.querySelectorAll('[data-sp-user-row]').forEach(row => {
       const uid = row.getAttribute('data-sp-user-row');
-      const supName = row.querySelector('.sp-sup-name')?.value || '';
+      const rawSupName = row.querySelector('.sp-sup-name')?.value || '';
+      const supName = allowedNames.has(rawSupName) ? rawSupName : '';
       let supWa = (row.querySelector('.sp-sup-wa')?.value || '').replace(/[^0-9]/g, '');
       if (supWa.startsWith('08')) supWa = '62' + supWa.slice(1);
       nextMap[uid] = { supervisorId: supName, supervisorName: supName, supervisorWa: supWa };
     });
     SP.supervisors = nextMap;
     await spSyncToSupabase('sp_supervisors', SP.supervisors);
-    showToast('Hubungan Pemohon -> Atasan Langsung & Nomor WhatsApp berhasil disimpan!');
+    showToast('Hubungan Pemohon -> Atasan Langsung (STAFF/ADMIN) & Nomor WhatsApp berhasil disimpan!');
     renderCurrentView();
   };
 
@@ -2352,6 +2462,8 @@
         let clean = String(usr.phone).replace(/[^0-9]/g, '');
         if (clean.startsWith('08')) clean = '62' + clean.slice(1);
         waInp.value = clean;
+      } else {
+        waInp.value = '';
       }
     });
   };
@@ -2396,6 +2508,29 @@
     return SP_SUBMENUS_META.filter(m => canSpMenu(m.id));
   }
 
+  function spMenuLabelById(id, fallback) {
+    const map = {
+      sp_ai: 'menuSpAi',
+      sp_catalog: 'menuSpCatalog',
+      sp_history: 'menuSpHistory',
+      sp_admin: 'menuSpAdmin'
+    };
+    const k = map[id];
+    if (k && SP.copy && SP.copy[k]) return SP.copy[k];
+    return state.menuCms?.subMenus?.[id]?.label || fallback;
+  }
+  function spMenuDescById(id, fallback) {
+    const map = {
+      sp_ai: 'descSpAi',
+      sp_catalog: 'descSpCatalog',
+      sp_history: 'descSpHistory',
+      sp_admin: 'descSpAdmin'
+    };
+    const k = map[id];
+    if (k && SP.copy && SP.copy[k]) return SP.copy[k];
+    return state.menuCms?.subMenus?.[id]?.desc || fallback;
+  }
+
   function wrapSparepartShell(activeView, innerHtml) {
     const menus = getSpNavMenus();
     const cartCount = SP.cart.reduce((a, b) => a + (Number(b.qty) || 1), 0);
@@ -2408,7 +2543,7 @@
           <div class="flex items-center gap-1 overflow-x-auto sp-no-scrollbar min-w-0 flex-1">
             ${menus.map(m => {
               const isAct = activeView === m.id;
-              const customLbl = state.menuCms?.subMenus?.[m.id]?.label || m.label;
+              const customLbl = spMenuLabelById(m.id, m.label);
               const isCat = m.id === 'sp_catalog';
               return `
                 <button type="button" onclick="navigateTo('${m.id}')"
@@ -2479,8 +2614,8 @@
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
           ${menus.map(m => {
-            const lbl = state.menuCms?.subMenus?.[m.id]?.label || m.label;
-            const dsc = state.menuCms?.subMenus?.[m.id]?.desc || m.desc;
+            const lbl = spMenuLabelById(m.id, m.label);
+            const dsc = spMenuDescById(m.id, m.desc);
             return `
               <button type="button" onclick="navigateTo('${m.id}')" class="sap-card rounded-xl p-2.5 sm:p-3.5 text-left flex flex-col gap-1.5 hover:border-[#0A6ED1] active:scale-[0.98] transition min-w-0">
                 <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${m.tint} flex items-center justify-center shrink-0">${svgIcon(m.icon, 'w-4 h-4 sm:w-5 sm:h-5')}</div>
@@ -2559,8 +2694,8 @@
           <div class="flex items-center gap-2 min-w-0">
             <div class="w-7 h-7 rounded-lg bg-[#E8F7FA] text-[#007799] flex items-center justify-center shrink-0">${svgIcon('bot', 'w-4 h-4')}</div>
             <div class="min-w-0 leading-tight">
-              <div class="font-bold text-xs text-[#22262A] truncate">AI Sparepart STD PT Jepang</div>
-              <div class="text-[10px] text-[#6A6D70] truncate">Database resmi (${getActiveParts().length} MID) • ID / EN</div>
+              <div class="font-bold text-xs text-[#22262A] truncate">${escapeHtml(spCopyText('aiHeaderTitle'))}</div>
+              <div class="text-[10px] text-[#6A6D70] truncate">${escapeHtml(spCopyText('aiHeaderSubtitle', { count: getActiveParts().length }))}</div>
             </div>
           </div>
           <button type="button" onclick="spClearChat()" class="px-2 py-1 rounded border bg-white text-[10px] font-semibold text-[#6A6D70] hover:text-[#BB0000] shrink-0">Reset</button>
@@ -3119,14 +3254,19 @@
       return wrapSparepartShell('sp_admin', `<div class="sap-card rounded-xl p-5 text-center text-xs text-[#BB0000] font-bold">Akses khusus Admin.</div>`);
     }
     const tab = SP.ui.adminSubTab || 'gsheet';
-    const supervisorCandidates = (state.users || []).filter(u => ['STAFF', 'PLANNER', 'ADMIN'].includes(getNormalizedRole(u)));
+    const supervisorCandidates = (state.users || []).filter(u => {
+      const rawRole = String(u.role || '').toUpperCase().trim();
+      const normRole = getNormalizedRole(u);
+      return rawRole === 'STAFF' || rawRole === 'ADMIN' || normRole === 'STAFF' || normRole === 'ADMIN';
+    });
 
     return wrapSparepartShell('sp_admin', `
       <div class="sap-card rounded-xl overflow-hidden min-w-0">
         <div class="flex border-b bg-[#F5F6F7] p-1 gap-1 overflow-x-auto sp-no-scrollbar">
-          <button type="button" onclick="SP.ui.adminSubTab='gsheet'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'gsheet' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70]'}">1. GSheet &amp; WA</button>
-          <button type="button" onclick="SP.ui.adminSubTab='master'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'master' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70]'}">2. Master (${SP.master.length})</button>
-          <button type="button" onclick="SP.ui.adminSubTab='supervisors'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'supervisors' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70]'}">3. Mapping Atasan</button>
+          <button type="button" onclick="SP.ui.adminSubTab='gsheet'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'gsheet' ? 'bg-white text-brand shadow-sm' : 'text-[#6A6D70]'}">${escapeHtml(spCopyText('adminTabGsheet'))}</button>
+          <button type="button" onclick="SP.ui.adminSubTab='master'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'master' ? 'bg-white text-[#107E3E] shadow-sm' : 'text-[#6A6D70]'}">${escapeHtml(spCopyText('adminTabMaster', { masterCount: SP.master.length }))}</button>
+          <button type="button" onclick="SP.ui.adminSubTab='supervisors'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'supervisors' ? 'bg-white text-[#5D36FF] shadow-sm' : 'text-[#6A6D70]'}">${escapeHtml(spCopyText('adminTabSupervisors'))}</button>
+          <button type="button" onclick="SP.ui.adminSubTab='copy'; renderCurrentView();" class="py-1.5 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 ${tab === 'copy' ? 'bg-white text-[#007799] shadow-sm' : 'text-[#6A6D70]'}">${escapeHtml(spCopyText('adminTabCopy'))}</button>
         </div>
 
         ${tab === 'gsheet' ? `
@@ -3212,8 +3352,8 @@
                     </div>
                     <div class="md:col-span-8 grid grid-cols-2 gap-1.5 min-w-0">
                       <select onchange="spAutoFillSupervisorWa(${idx}, this.value)" class="sp-sup-name sap-input sp-mobile-input px-2 py-1 text-[11px] font-semibold w-full min-w-0">
-                        ${supervisorCandidates.map(s => `<option value="${escapeAttr(s.idUser)}" ${cur.supervisorName === s.idUser ? 'selected' : ''}>${escapeHtml(s.idUser)}</option>`).join('')}
-                        ${!supervisorCandidates.some(s => s.idUser === cur.supervisorName) && cur.supervisorName ? `<option value="${escapeAttr(cur.supervisorName)}" selected>${escapeHtml(cur.supervisorName)}</option>` : ''}
+                        <option value="">-- Pilih Atasan (STAFF / ADMIN) --</option>
+                        ${supervisorCandidates.map(s => `<option value="${escapeAttr(s.idUser)}" ${cur.supervisorName === s.idUser ? 'selected' : ''}>${escapeHtml(s.idUser)} (${escapeHtml(getNormalizedRole(s))})</option>`).join('')}
                       </select>
                       <input type="tel" value="${escapeAttr(cur.supervisorWa || '')}" placeholder="62812..." class="sp-sup-wa sp-sup-wa-idx-${idx} sap-input sp-mobile-input px-2 py-1 text-[11px] font-mono w-full min-w-0" />
                     </div>
@@ -3222,6 +3362,49 @@
               }).join('')}
             </div>
           </div>
+        ` : `
+          <form onsubmit="spSaveCopyConfig(event)" class="p-3 space-y-2.5 text-xs min-w-0">
+            <div class="bg-[#E8F7FA] border border-[#BAE6FD] rounded-lg px-3 py-2 text-[10.5px] text-[#005577]">
+              Admin dapat mengganti judul modul, subjudul, dan kalimat sapaan AI secara fleksibel tanpa menyentuh kode lama. Gunakan <code>{count}</code> untuk jumlah MID aktif.
+            </div>
+            <div class="font-bold text-[11px] text-[#354A5F] uppercase">Header &amp; Judul Halaman</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="font-bold block mb-1 text-[11px]">Judul Modul Utama</label><input id="spCopyBrandTitle" value="${escapeAttr(spCopyText('brandTitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Subjudul Modul</label><input id="spCopyBrandSubtitle" value="${escapeAttr(spCopyText('brandSubtitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Judul Katalog</label><input id="spCopyCatTitle" value="${escapeAttr(spCopyText('catalogTitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Subjudul Katalog</label><input id="spCopyCatSub" value="${escapeAttr(spCopyText('catalogSubtitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Judul History</label><input id="spCopyHistTitle" value="${escapeAttr(spCopyText('historyTitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Subjudul History WA</label><input id="spCopyHistSub" value="${escapeAttr(spCopyText('historySubtitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Judul Admin</label><input id="spCopyAdminTitle" value="${escapeAttr(spCopyText('adminTitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Subjudul Admin</label><input id="spCopyAdminSub" value="${escapeAttr(spCopyText('adminSubtitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+            </div>
+            <div class="font-bold text-[11px] text-[#354A5F] uppercase pt-1">Teks Menu &amp; Deskripsi Sparepart</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="font-bold block mb-1 text-[11px]">Menu 1 (AI)</label><input id="spCopyMenuAi" value="${escapeAttr(spCopyText('menuSpAi'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Deskripsi Menu 1</label><input id="spCopyDescAi" value="${escapeAttr(spCopyText('descSpAi'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Menu 2 (Katalog)</label><input id="spCopyMenuCatalog" value="${escapeAttr(spCopyText('menuSpCatalog'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Deskripsi Menu 2</label><input id="spCopyDescCatalog" value="${escapeAttr(spCopyText('descSpCatalog'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Menu 3 (History)</label><input id="spCopyMenuHistory" value="${escapeAttr(spCopyText('menuSpHistory'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Deskripsi Menu 3</label><input id="spCopyDescHistory" value="${escapeAttr(spCopyText('descSpHistory'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Menu 4 (Admin)</label><input id="spCopyMenuAdmin" value="${escapeAttr(spCopyText('menuSpAdmin'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Deskripsi Menu 4</label><input id="spCopyDescAdmin" value="${escapeAttr(spCopyText('descSpAdmin'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+            </div>
+            <div class="font-bold text-[11px] text-[#354A5F] uppercase pt-1">Label Tab Admin &amp; AI</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="font-bold block mb-1 text-[11px]">Tab Admin 1</label><input id="spCopyTabGsheet" value="${escapeAttr(spCopyText('adminTabGsheet'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Tab Admin 2 (pakai {masterCount})</label><input id="spCopyTabMaster" value="${escapeAttr(spCopyText('adminTabMaster'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Tab Admin 3</label><input id="spCopyTabSupervisors" value="${escapeAttr(spCopyText('adminTabSupervisors'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Tab Admin 4</label><input id="spCopyTabCopy" value="${escapeAttr(spCopyText('adminTabCopy'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Judul Header AI Sparepart</label><input id="spCopyAiTitle" value="${escapeAttr(spCopyText('aiHeaderTitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+              <div><label class="font-bold block mb-1 text-[11px]">Subjudul AI (pakai {count})</label><input id="spCopyAiSub" value="${escapeAttr(spCopyText('aiHeaderSubtitle'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+            </div>
+            <div><label class="font-bold block mb-1 text-[11px]">Kalimat Sapaan Awal AI</label><textarea id="spCopyGreeting" rows="2" class="sap-input sp-mobile-input p-2 text-xs">${escapeHtml(spCopyText('aiGreeting'))}</textarea></div>
+            <div><label class="font-bold block mb-1 text-[11px]">Pesan Jika Part Tidak Ditemukan</label><input id="spCopyNotFound" value="${escapeAttr(spCopyText('aiNotFoundText'))}" class="sap-input sp-mobile-input px-2.5 py-1.5 text-xs" /></div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="submit" class="px-4 py-2 rounded-lg btn-brand font-bold text-xs">Simpan Tulisan &amp; Sapaan</button>
+              <button type="button" onclick="spResetCopyConfig()" class="px-3 py-2 rounded-lg border border-[#BFC6CE] text-[#354A5F] font-bold text-xs">Reset Default</button>
+            </div>
+          </form>
         `}
       </div>
     `);
@@ -3362,11 +3545,11 @@
     _origChromeSp();
     if (!state.currentUser) return;
     const spTitles = {
-      sp_menu: ['Sparepart STD PT Jepang', 'AI Sparepart, Katalog Standar MID & Permintaan Part'],
-      sp_ai: ['AI Sparepart — STD PT Jepang', 'Asisten Pencarian MID & Sparepart Mesin'],
-      sp_catalog: ['Pencarian & Permintaan Sparepart', 'Sparepart STD PT Jepang'],
-      sp_history: ['History Permintaan Sparepart', 'Riwayat & Status Notifikasi WhatsApp'],
-      sp_admin: ['Master & Konfigurasi Sparepart', 'Admin Sparepart STD PT Jepang']
+      sp_menu: [spCopyText('brandTitle'), spCopyText('brandSubtitle')],
+      sp_ai: [spCopyText('aiHeaderTitle'), spCopyText('aiHeaderSubtitle', { count: getActiveParts().length })],
+      sp_catalog: [spCopyText('catalogTitle'), spCopyText('catalogSubtitle')],
+      sp_history: [spCopyText('historyTitle'), spCopyText('historySubtitle')],
+      sp_admin: [spCopyText('adminTitle'), spCopyText('adminSubtitle')]
     };
     if (spTitles[state.currentView]) {
       const [t, sub] = spTitles[state.currentView];
