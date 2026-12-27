@@ -129,6 +129,7 @@
         verifiedBy: '',
         reportNote: '',
         fotoAfter: '',
+        workPhotos: [],
         partsOrdered: [],
         auditLogs: [
           { time: new Date(now - 3600000 * 3).toISOString(), user: 'Amik tri suprianto', action: 'Buat JO Project (Waiting Review)' },
@@ -190,21 +191,89 @@
     return { ...m, checklist: cl };
   }
 
+  function normalizePhotoEntries(arr, fallbackSingleUrl = '', fallbackBy = 'MO', fallbackAt = '') {
+    const out = [];
+    if (Array.isArray(arr)) {
+      arr.forEach(p => {
+        if (typeof p === 'string' && p.trim()) {
+          out.push({ url: p.trim(), by: fallbackBy, at: fallbackAt });
+        } else if (p && typeof p === 'object' && String(p.url || '').trim()) {
+          out.push({
+            url: String(p.url).trim(),
+            by: String(p.by || fallbackBy),
+            at: String(p.at || fallbackAt)
+          });
+        }
+      });
+    }
+    if (!out.length && fallbackSingleUrl && String(fallbackSingleUrl).trim()) {
+      out.push({ url: String(fallbackSingleUrl).trim(), by: fallbackBy, at: fallbackAt });
+    }
+    return out;
+  }
+
   function normalizeAmTicket(t) {
     if (!t || typeof t !== 'object') return t;
     const items = Array.isArray(t.checklistItems)
-      ? t.checklistItems.map(c => ({
-          label: String(c.label || '').trim(),
-          std: String(c.std || '').trim(),
-          photoUrl: String(c.photoUrl || '').trim(),
-          done: !!c.done,
-          note: String(c.note || ''),
-          actualPhoto: String(c.actualPhoto || '')
-        }))
+      ? t.checklistItems.map(c => {
+          const photos = normalizePhotoEntries(c.actualPhotos, c.actualPhoto, t.picName || 'MO', t.completedAt || t.createdAt || '');
+          return {
+            label: String(c.label || '').trim(),
+            std: String(c.std || '').trim(),
+            photoUrl: String(c.photoUrl || '').trim(),
+            done: !!c.done,
+            note: String(c.note || ''),
+            actualPhoto: photos.length ? photos[photos.length - 1].url : '',
+            actualPhotos: photos
+          };
+        })
       : [];
-    return { ...t, checklistItems: items };
+    const workPhotos = normalizePhotoEntries(t.workPhotos, t.fotoAfter, t.completedBy || t.picName || 'MO', t.completedAt || '');
+    return {
+      ...t,
+      teamMembers: Array.isArray(t.teamMembers) ? t.teamMembers.filter(Boolean) : [],
+      checklistItems: items,
+      workPhotos
+    };
   }
 
+  function normalizeJoTicket(t) {
+    if (!t || typeof t !== 'object') return t;
+    const workPhotos = normalizePhotoEntries(t.workPhotos, t.fotoAfter, t.completedBy || t.picName || 'MO', t.completedAt || '');
+    return {
+      ...t,
+      teamMembers: Array.isArray(t.teamMembers) ? t.teamMembers.filter(Boolean) : [],
+      workPhotos
+    };
+  }
+
+  function getTicketAssignedPics(t) {
+    if (!t) return [];
+    const seen = new Set();
+    const out = [];
+    const pushName = n => {
+      const s = String(n || '').trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (!seen.has(k)) { seen.add(k); out.push(s); }
+    };
+    pushName(t.picName);
+    if (Array.isArray(t.teamMembers)) t.teamMembers.forEach(pushName);
+    return out;
+  }
+
+  function isUserAssignedToTicket(t, u = state.currentUser) {
+    if (!u || !u.idUser) return false;
+    const me = String(u.idUser).trim().toLowerCase();
+    return getTicketAssignedPics(t).some(n => n.toLowerCase() === me);
+  }
+
+  function formatTicketPicsLabel(t) {
+    const pics = getTicketAssignedPics(t);
+    return pics.length ? pics.join(', ') : 'Belum ditentukan';
+  }
+
+  MP.joTickets = (MP.joTickets || []).map(normalizeJoTicket);
   MP.amMasters = (MP.amMasters || []).map(normalizeAmMaster);
   MP.amTickets = (MP.amTickets || []).map(normalizeAmTicket);
 
@@ -237,7 +306,7 @@
         .in('key', ['mp_jo_tickets', 'mp_am_masters', 'mp_am_tickets', 'mp_config']);
       if (error || !data) return;
       data.forEach(row => {
-        if (row.key === 'mp_jo_tickets' && Array.isArray(row.data)) MP.joTickets = row.data;
+        if (row.key === 'mp_jo_tickets' && Array.isArray(row.data)) MP.joTickets = row.data.map(normalizeJoTicket);
         else if (row.key === 'mp_am_masters' && Array.isArray(row.data) && row.data.length) MP.amMasters = row.data.map(normalizeAmMaster);
         else if (row.key === 'mp_am_tickets' && Array.isArray(row.data)) MP.amTickets = row.data.map(normalizeAmTicket);
         else if (row.key === 'mp_config' && row.data && typeof row.data === 'object') MP.config = { ...MP.config, ...row.data };
@@ -254,7 +323,7 @@
   if (typeof applyConfigEntry === 'function') {
     const _origApplyMp = applyConfigEntry;
     applyConfigEntry = function (key, val) {
-      if (key === 'mp_jo_tickets' && Array.isArray(val)) { MP.joTickets = val; mpSaveLocal(); return; }
+      if (key === 'mp_jo_tickets' && Array.isArray(val)) { MP.joTickets = val.map(normalizeJoTicket); mpSaveLocal(); return; }
       if (key === 'mp_am_masters' && Array.isArray(val)) { MP.amMasters = val.map(normalizeAmMaster); mpSaveLocal(); return; }
       if (key === 'mp_am_tickets' && Array.isArray(val)) { MP.amTickets = val.map(normalizeAmTicket); mpSaveLocal(); return; }
       if (key === 'mp_config' && val && typeof val === 'object') { MP.config = { ...MP.config, ...val }; mpSaveLocal(); return; }
@@ -373,7 +442,7 @@
     const moWo = all.filter(t => {
       const inWo = ['Assigned', 'On Progress', 'Pending'].includes(t.status);
       if (!inWo) return false;
-      if (role === 'MO') return t.picName === u?.idUser;
+      if (role === 'MO') return isUserAssignedToTicket(t, u);
       return true;
     }).length;
 
@@ -447,7 +516,7 @@
         partsList: m.partsList || '-',
         checklistItems: (m.checklist || []).map(rawIt => {
           const it = normalizeAmChecklistItem(rawIt);
-          return { label: it.label, std: it.std, photoUrl: it.photoUrl, done: false, note: '', actualPhoto: '' };
+          return { label: it.label, std: it.std, photoUrl: it.photoUrl, done: false, note: '', actualPhoto: '', actualPhotos: [] };
         }),
         status: 'Open',
         picName: '',
@@ -460,6 +529,7 @@
         reportNote: '',
         fotoBefore: '',
         fotoAfter: '',
+        workPhotos: [],
         partsOrdered: [],
         auditLogs: [{ time: new Date().toISOString(), user: 'System Auto-AM', action: `Generate otomatis jadwal AM (${due})` }]
       });
@@ -649,7 +719,7 @@
       machineName, area: area || 'PRODUKSI', category, priority, description,
       fotoBefore: mpJoPhotoBefore || (typeof makeImg === 'function' ? makeImg(machineName, '#354A5F', '#4D6782') : ''),
       reporterName: u.idUser, status: 'Waiting Review', picName: '', teamMembers: [], estMinutes: 120,
-      startedAt: '', completedAt: '', verifiedAt: '', verifiedBy: '', reportNote: '', fotoAfter: '', partsOrdered: [],
+      startedAt: '', completedAt: '', verifiedAt: '', verifiedBy: '', reportNote: '', fotoAfter: '', workPhotos: [], partsOrdered: [],
       auditLogs: [{ time: new Date().toISOString(), user: u.idUser, action: 'Pengajuan JO Project baru (Waiting Review)' }]
     });
     mpJoPhotoBefore = '';
@@ -659,15 +729,22 @@
     navigateTo('mp_menu');
   };
 
+  window.mpUpdateAssignCount = function () {
+    const cnt = document.querySelectorAll('.mp-as-pic-cb:checked').length;
+    const el = document.getElementById('mpAssignSelectedCnt');
+    if (el) el.textContent = `${cnt} MO dipilih`;
+  };
+
   window.mpOpenAssignModal = function (ticketType, ticketId) {
     if (!canMpAction('mp_act_review_jo') && !isAdminNS()) return showToast('Khusus Admin/Staff Project.', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
     const mos = getMoProjectUsers();
+    const assignedSet = new Set(getTicketAssignedPics(ticket).map(n => n.toLowerCase()));
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
-        <span>Assign ke Wadah MO — ${escapeHtml(ticket.id)}</span>
+        <span>Assign Tim MO (Bisa &gt;1 MO) — ${escapeHtml(ticket.id)}</span>
         <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
       </div>
       <form onsubmit="mpConfirmAssign(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs">
@@ -675,12 +752,26 @@
           <strong>${escapeHtml(ticket.machineName)}</strong> (${escapeHtml(ticket.area || '-')})<br/>
           <span class="text-[#6A6D70]">${escapeHtml(ticket.description || ticket.basicCondition || '-')}</span>
         </div>
-        <div>
-          <label class="block font-bold mb-1">Tugaskan ke PIC (MO Project) *</label>
-          <select id="mpAsPic" required class="sap-input px-2.5 py-2 text-xs font-semibold">
-            <option value="">-- Pilih PIC MO --</option>
-            ${mos.map(m => `<option value="${escapeAttr(m.idUser)}" ${ticket.picName === m.idUser ? 'selected' : ''}>${escapeHtml(m.idUser)} (${escapeHtml(m.role)} • ${escapeHtml(m.grup)})</option>`).join('')}
-          </select>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-[#354A5F]">Pilih PIC / Tim MO Project (1 tiket terhubung) *</label>
+            <span id="mpAssignSelectedCnt" class="px-2 py-0.5 rounded-full bg-[#EBF4FD] text-brand font-bold text-[10px]">${assignedSet.size} MO dipilih</span>
+          </div>
+          <div class="text-[10.5px] text-[#6A6D70]">Centang 1, 2, atau lebih MO. Semua MO yang dipilih mendapat 1 tiket yang sama: foto &amp; checklist saling update, dan bila 1 MO menyelesaikan tiket maka tiket otomatis selesai/hilang dari antrean aktif semua MO.</div>
+          <div class="border rounded-lg divide-y max-h-48 overflow-y-auto bg-white">
+            ${mos.map(m => {
+              const isChk = assignedSet.has(String(m.idUser || '').toLowerCase());
+              return `
+                <label class="px-3 py-2 flex items-center justify-between gap-2 hover:bg-[#F8FAFC] cursor-pointer">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <input type="checkbox" value="${escapeAttr(m.idUser)}" ${isChk ? 'checked' : ''} onchange="mpUpdateAssignCount()" class="mp-as-pic-cb w-4 h-4 accent-[#0A6ED1] shrink-0" />
+                    <span class="font-semibold text-[#22262A] truncate">${escapeHtml(m.idUser)}</span>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded bg-[#F3F5F7] text-[#556B82] font-bold text-[9.5px] shrink-0">${escapeHtml(m.role)} • ${escapeHtml(m.grup)}</span>
+                </label>
+              `;
+            }).join('')}
+          </div>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
@@ -705,17 +796,27 @@
     e.preventDefault();
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
-    const pic = document.getElementById('mpAsPic').value;
+    const selectedPics = [...document.querySelectorAll('.mp-as-pic-cb:checked')].map(cb => cb.value).filter(Boolean);
+    if (!selectedPics.length) return showToast('Pilih minimal 1 PIC MO Project!', 'error');
+
     const st = document.getElementById('mpAsStatus').value;
     const est = parseInt(document.getElementById('mpAsEst').value || '90', 10);
 
-    ticket.picName = pic; ticket.status = st; ticket.estMinutes = est;
-    addAuditLog(ticket, `Assign PIC: ${pic} (${st})`);
+    ticket.picName = selectedPics[0];
+    ticket.teamMembers = selectedPics.slice(1);
+    ticket.status = st;
+    ticket.estMinutes = est;
+    addAuditLog(ticket, `Assign Tim MO (${selectedPics.length} orang): ${selectedPics.join(', ')} (${st})`);
+
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    if (typeof pushNotif === 'function') pushNotif(`[WO MO PROJECT ${ticket.id}] ${ticket.machineName} masuk Wadah MO (${pic}).`, { targetUser: pic });
+    if (typeof pushNotif === 'function') {
+      selectedPics.forEach(pic => {
+        pushNotif(`[WO MO PROJECT ${ticket.id}] ${ticket.machineName} ditugaskan ke Tim: ${selectedPics.join(', ')}.`, { targetUser: pic });
+      });
+    }
     closeActionModal();
     renderAll();
-    showToast(`${ticket.id} dikirim ke Wadah MO (${pic})!`);
+    showToast(`${ticket.id} dikirim ke ${selectedPics.length} MO (${selectedPics.join(', ')})!`);
   };
 
   window.mpChangeStatus = async function (ticketType, ticketId, newStatus) {
@@ -732,25 +833,63 @@
     showToast(`${ticket.id} -> ${newStatus}`);
   };
 
+  let mpModalWorkPhotos = [];
+
+  function renderMpModalPhotosHtml() {
+    if (!mpModalWorkPhotos.length) {
+      return `<div class="text-[11px] text-[#6A6D70] border border-dashed rounded-lg p-3 text-center">Belum ada foto. Unggah minimal 1 foto (bisa tambah beberapa foto dari tim MO).</div>`;
+    }
+    return `
+      <div class="grid grid-cols-3 gap-2">
+        ${mpModalWorkPhotos.map((p, i) => `
+          <div class="relative border rounded-lg overflow-hidden bg-white">
+            <img src="${escapeAttr(p.url)}" onclick="viewPhotoLightbox(this.src, 'Foto #${i + 1} oleh ${escapeAttr(p.by)}')" class="w-full h-20 object-cover cursor-zoom-in" />
+            <div class="px-1.5 py-0.5 text-[9.5px] font-semibold text-[#354A5F] truncate bg-[#F8FAFC]">${escapeHtml(p.by || 'MO')}</div>
+            <button type="button" onclick="mpRemoveModalPhoto(${i})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white text-[10px] font-bold flex items-center justify-center">✕</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  window.mpRemoveModalPhoto = function (idx) {
+    mpModalWorkPhotos.splice(idx, 1);
+    const box = document.getElementById('mpModalPhotosGrid');
+    if (box) box.innerHTML = renderMpModalPhotosHtml();
+  };
+
   window.mpOpenCompleteModal = function (ticketType, ticketId) {
     if (!canMpAction('mp_act_exec_mo') && !isAdminNS()) return showToast('Khusus MO / Admin.', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
-    mpModalPhotoAfter = ticket.fotoAfter || '';
+    mpModalWorkPhotos = normalizePhotoEntries(ticket.workPhotos, ticket.fotoAfter, ticket.completedBy || ticket.picName || 'MO', ticket.completedAt || '').map(p => ({ ...p }));
+    const pics = getTicketAssignedPics(ticket);
 
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 bg-[#107E3E] text-white flex justify-between items-center text-xs font-bold">
-        <span>Lapor Selesai — ${escapeHtml(ticket.id)} (${escapeHtml(ticket.machineName)})</span>
-        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
+        <span class="truncate pr-2">Lapor Selesai — ${escapeHtml(ticket.id)} (${escapeHtml(ticket.machineName)})</span>
+        <button type="button" onclick="closeActionModal()" class="px-2 shrink-0">✕</button>
       </div>
-      <form onsubmit="mpConfirmComplete(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs">
+      <form onsubmit="mpConfirmComplete(event, '${ticketType}', '${escapeAttr(ticketId)}')" class="p-4 space-y-3 text-xs max-h-[82vh] overflow-y-auto">
+        ${pics.length > 1 ? `
+          <div class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-3 py-2 text-[11px] text-[#B45309]">
+            <strong>Tim MO (${pics.length} orang):</strong> ${escapeHtml(pics.join(', '))}.<br/>
+            Jika Anda menekan <strong>Selesai</strong>, tiket ini otomatis selesai &amp; hilang dari Tugas Aktif seluruh MO di tim.
+          </div>
+        ` : ''}
         <div><label class="block font-bold mb-1">Laporan Hasil Pekerjaan *</label><textarea id="mpCompNote" required rows="3" placeholder="Jelaskan hasil perbaikan / AM & kondisi akhir mesin..." class="sap-input p-2.5 text-xs">${escapeHtml(ticket.reportNote || '')}</textarea></div>
-        <div>
-          <div class="flex justify-between mb-1"><label class="font-bold">Foto Kondisi Akhir (After) *</label><button type="button" onclick="mpSampleAfter()" class="text-[11px] text-[#107E3E] font-bold">Foto Contoh</button></div>
-          <input type="file" accept="image/*" capture="environment" onchange="mpUploadModalAfter(event)" class="text-xs" />
-          <img id="mpPrevAfter" src="${escapeAttr(mpModalPhotoAfter)}" class="${mpModalPhotoAfter ? '' : 'hidden'} mt-2 w-full h-28 object-cover rounded-lg border" />
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label class="font-bold">Foto Dokumentasi / After Bersama *</label>
+            <button type="button" onclick="mpSampleAfter()" class="text-[11px] text-[#107E3E] font-bold">+ Foto Contoh</button>
+          </div>
+          <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EBF4FD] border border-[#B3D7FF] text-brand font-bold text-[11px] cursor-pointer">
+            <span>📷 + Tambah Foto After</span>
+            <input type="file" accept="image/*" capture="environment" onchange="mpUploadModalAfter(event)" class="hidden" />
+          </label>
+          <div id="mpModalPhotosGrid" class="pt-1">${renderMpModalPhotosHtml()}</div>
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs">Kirim Laporan ke Verifikasi Admin</button>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-[#107E3E] text-white font-bold text-xs">Selesaikan Tiket &amp; Kirim ke Verifikasi Admin</button>
       </form>
     `;
     document.getElementById('actionModal').classList.remove('hidden');
@@ -758,31 +897,68 @@
 
   window.mpUploadModalAfter = async function (e) {
     const f = e.target.files[0]; if (!f) return;
-    mpModalPhotoAfter = await compressImage(f);
-    const img = document.getElementById('mpPrevAfter');
-    if (img) { img.src = mpModalPhotoAfter; img.classList.remove('hidden'); }
+    const dataUrl = await compressImage(f);
+    mpModalWorkPhotos.push({ url: dataUrl, by: state.currentUser?.idUser || 'MO', at: new Date().toISOString() });
+    const box = document.getElementById('mpModalPhotosGrid');
+    if (box) box.innerHTML = renderMpModalPhotosHtml();
+    e.target.value = '';
   };
   window.mpSampleAfter = function () {
-    mpModalPhotoAfter = typeof makeImg === 'function' ? makeImg('After Selesai', '#107E3E', '#18A052') : '';
-    const img = document.getElementById('mpPrevAfter');
-    if (img) { img.src = mpModalPhotoAfter; img.classList.remove('hidden'); }
+    const dataUrl = typeof makeImg === 'function' ? makeImg('After Selesai', '#107E3E', '#18A052') : '';
+    mpModalWorkPhotos.push({ url: dataUrl, by: state.currentUser?.idUser || 'MO', at: new Date().toISOString() });
+    const box = document.getElementById('mpModalPhotosGrid');
+    if (box) box.innerHTML = renderMpModalPhotosHtml();
+  };
+
+  window.mpUploadTicketWorkPhoto = async function (ticketType, ticketId, event) {
+    const f = event?.target?.files?.[0];
+    if (!f) return;
+    const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
+    if (!ticket) return;
+    try {
+      const dataUrl = await compressImage(f);
+      if (!Array.isArray(ticket.workPhotos)) ticket.workPhotos = [];
+      const uploader = state.currentUser?.idUser || 'MO';
+      ticket.workPhotos.push({ url: dataUrl, by: uploader, at: new Date().toISOString() });
+      ticket.fotoAfter = dataUrl;
+      addAuditLog(ticket, `${uploader} menambahkan foto dokumentasi (${ticket.workPhotos.length} foto)`);
+      await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
+      renderCurrentView();
+      showToast(`Foto ditambahkan oleh ${uploader} & otomatis tersinkron ke tim MO!`);
+    } catch (err) {
+      showToast('Gagal upload foto: ' + (err.message || err), 'error');
+    } finally {
+      if (event.target) event.target.value = '';
+    }
   };
 
   window.mpConfirmComplete = async function (e, ticketType, ticketId) {
     e.preventDefault();
-    if (!mpModalPhotoAfter) return showToast('Foto After wajib diunggah!', 'error');
     const ticket = ticketType === 'AM' ? MP.amTickets.find(t => t.id === ticketId) : MP.joTickets.find(t => t.id === ticketId);
     if (!ticket) return;
+    const hasChecklistPhotos = ticketType === 'AM' && (ticket.checklistItems || []).some(c => (c.actualPhotos || []).length > 0 || c.actualPhoto);
+    if (!mpModalWorkPhotos.length && !hasChecklistPhotos) {
+      return showToast('Unggah minimal 1 foto After / dokumentasi terlebih dahulu!', 'error');
+    }
+    const me = state.currentUser?.idUser || 'MO';
     ticket.reportNote = document.getElementById('mpCompNote').value.trim();
-    ticket.fotoAfter = mpModalPhotoAfter;
+    ticket.workPhotos = mpModalWorkPhotos.map(p => ({ ...p }));
+    ticket.fotoAfter = mpModalWorkPhotos.length ? mpModalWorkPhotos[mpModalWorkPhotos.length - 1].url : (ticket.fotoAfter || '');
     ticket.completedAt = new Date().toISOString();
+    ticket.completedBy = me;
     ticket.status = 'Completed';
-    addAuditLog(ticket, `Dilaporkan selesai oleh ${state.currentUser?.idUser || 'MO'}`);
+    addAuditLog(ticket, `Diselesaikan oleh ${me} (selesai untuk seluruh tim MO)`);
+
     await mpSyncToCloud(ticketType === 'AM' ? 'mp_am_tickets' : 'mp_jo_tickets', ticketType === 'AM' ? MP.amTickets : MP.joTickets);
-    if (typeof pushNotif === 'function') pushNotif(`[VERIFIKASI ${ticket.id}] ${ticket.machineName} selesai, menunggu verifikasi di Wadah Tiket Admin.`, { targetGroup: 'NS' });
+    if (typeof pushNotif === 'function') {
+      pushNotif(`[VERIFIKASI ${ticket.id}] ${ticket.machineName} diselesaikan oleh ${me}, menunggu verifikasi Admin.`, { targetGroup: 'NS' });
+      getTicketAssignedPics(ticket).forEach(pic => {
+        if (pic !== me) pushNotif(`[SELESAI ${ticket.id}] ${ticket.machineName} sudah diselesaikan oleh ${me}.`, { targetUser: pic });
+      });
+    }
     closeActionModal();
     renderAll();
-    showToast(`${ticket.id} selesai & masuk antrean verifikasi Admin!`);
+    showToast(`${ticket.id} selesai & otomatis keluar dari Tugas Aktif seluruh tim MO!`);
   };
 
   window.mpVerifyAndClose = async function (ticketType, ticketId) {
@@ -826,11 +1002,18 @@
     if (!t || !t.checklistItems || !t.checklistItems[idx]) return;
     try {
       const dataUrl = await compressImage(f);
-      t.checklistItems[idx].actualPhoto = dataUrl;
-      t.checklistItems[idx].done = true;
+      const item = t.checklistItems[idx];
+      if (!Array.isArray(item.actualPhotos)) {
+        item.actualPhotos = normalizePhotoEntries(null, item.actualPhoto, t.picName || 'MO', t.createdAt || '');
+      }
+      const uploader = state.currentUser?.idUser || 'MO';
+      item.actualPhotos.push({ url: dataUrl, by: uploader, at: new Date().toISOString() });
+      item.actualPhoto = dataUrl;
+      item.done = true;
+      addAuditLog(t, `${uploader} tambah foto checklist "${item.label}" (${item.actualPhotos.length} foto)`);
       await mpSyncToCloud('mp_am_tickets', MP.amTickets);
       renderCurrentView();
-      showToast('Foto bukti checklist berhasil disimpan!');
+      showToast(`Foto checklist ditambahkan oleh ${uploader} & tersinkron ke tim MO!`);
     } catch (err) {
       showToast('Gagal memproses foto: ' + (err.message || err), 'error');
     } finally {
@@ -1275,7 +1458,7 @@
     const hdr = ['TIPE', 'NO_TIKET', 'MESIN', 'AREA', 'PELAPOR', 'PIC', 'TGL_BUAT', 'MULAI', 'SELESAI', 'DURASI_MNT', 'STATUS', 'VERIFIKATOR', 'PART_DIPAKAI', 'LAPORAN'];
     const rows = all.map(r => [
       r.type, r.id, `"${(r.machineName || '').replace(/"/g, '""')}"`, `"${(r.area || '').replace(/"/g, '""')}"`,
-      `"${(r.reporterName || 'System AM').replace(/"/g, '""')}"`, `"${(r.picName || '-').replace(/"/g, '""')}"`,
+      `"${(r.reporterName || 'System AM').replace(/"/g, '""')}"`, `"${formatTicketPicsLabel(r).replace(/"/g, '""')}"`,
       r.createdAt || '', r.startedAt || '', r.completedAt || '',
       (r.startedAt && r.completedAt) ? (diffMinutes(r.startedAt, r.completedAt) || 0) : '',
       r.status, `"${(r.verifiedBy || '-').replace(/"/g, '""')}"`,
@@ -1377,7 +1560,7 @@
     const q = (MP.ui.adminSearch || '').toLowerCase().trim();
     const filtered = baseList.filter(t => {
       if (MP.ui.adminTypeFilter !== 'ALL' && t.type !== MP.ui.adminTypeFilter) return false;
-      return !q || `${t.id} ${t.machineName} ${t.area} ${t.picName} ${t.reporterName} ${t.description || ''}`.toLowerCase().includes(q);
+      return !q || `${t.id} ${t.machineName} ${t.area} ${formatTicketPicsLabel(t)} ${t.reporterName} ${t.description || ''}`.toLowerCase().includes(q);
     });
 
     return `
@@ -1420,7 +1603,7 @@
     const u = state.currentUser;
     const role = getNormalizedRole(u);
     const all = getAllCombinedTickets();
-    const myTickets = all.filter(t => role === 'MO' ? (t.picName === u?.idUser) : !!t.picName);
+    const myTickets = all.filter(t => role === 'MO' ? isUserAssignedToTicket(t, u) : getTicketAssignedPics(t).length > 0);
 
     const activeList = myTickets.filter(t => ['Assigned', 'On Progress', 'Pending'].includes(t.status));
     const doneList = myTickets.filter(t => ['Completed', 'Verified', 'Closed'].includes(t.status));
@@ -1429,7 +1612,7 @@
     const q = (MP.ui.moSearch || '').toLowerCase().trim();
     const filtered = (tab === 'active' ? activeList : doneList).filter(t => {
       if (MP.ui.moTypeFilter !== 'ALL' && t.type !== MP.ui.moTypeFilter) return false;
-      return !q || `${t.id} ${t.machineName} ${t.area} ${t.picName}`.toLowerCase().includes(q);
+      return !q || `${t.id} ${t.machineName} ${t.area} ${formatTicketPicsLabel(t)}`.toLowerCase().includes(q);
     });
 
     return `
@@ -1491,7 +1674,7 @@
                 ${t.status === 'On Progress' && t.startedAt ? `<span class="font-mono font-bold text-[11px] text-[#BB0000] bg-[#FDECEC] px-1.5 py-0.5 rounded shrink-0" data-timer-start="${t.startedAt}">${fmtDurationLive(t.startedAt)}</span>` : ''}
               </div>
               <div class="text-[11px] text-[#6A6D70] truncate">${escapeHtml(t.area || '-')} • ${isAm ? ('Jadwal: ' + escapeHtml(t.scheduledDate || '-')) : escapeHtml(t.category || 'JO Project')}</div>
-              <div class="text-[11px] text-brand font-semibold truncate">PIC: ${escapeHtml(t.picName || 'Belum ditentukan')}</div>
+              <div class="text-[11px] text-brand font-semibold leading-snug">PIC${getTicketAssignedPics(t).length > 1 ? ` Tim (${getTicketAssignedPics(t).length})` : ''}: ${escapeHtml(formatTicketPicsLabel(t))}</div>
             </div>
           </div>
 
@@ -1510,28 +1693,32 @@
                         ${c.std ? `<div class="text-[10px] text-[#556B82] mt-0.5">Std: ${escapeHtml(c.std)}</div>` : ''}
                       </div>
                       ${t.status !== 'Closed' && (canExec || canReview) ? `
-                        <label class="px-2 py-1 rounded bg-[#EBF4FD] border border-[#B3D7FF] text-brand font-bold text-[10px] cursor-pointer shrink-0">
-                          📷 ${c.actualPhoto ? 'Ubah' : 'Foto'}
+                        <label class="px-2 py-1 rounded bg-[#EBF4FD] border border-[#B3D7FF] text-brand font-bold text-[10px] cursor-pointer shrink-0 whitespace-nowrap">
+                          📷 + Foto
                           <input type="file" accept="image/*" capture="environment" onchange="mpUploadAmCheckPhoto('${escapeAttr(t.id)}', ${idx}, event)" class="hidden" />
                         </label>
                       ` : ''}
                     </div>
-                    ${(c.photoUrl || c.actualPhoto) ? `
-                      <div class="flex items-center gap-2 pl-5">
-                        ${c.photoUrl ? `
-                          <div class="text-center">
-                            <img src="${escapeAttr(c.photoUrl)}" onclick="viewPhotoLightbox(this.src, 'Foto Standar: ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border cursor-zoom-in" />
-                            <div class="text-[9px] text-[#6A6D70]">Standar</div>
-                          </div>
-                        ` : ''}
-                        ${c.actualPhoto ? `
-                          <div class="text-center">
-                            <img src="${escapeAttr(c.actualPhoto)}" onclick="viewPhotoLightbox(this.src, 'Foto Aktual: ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border border-[#107E3E] cursor-zoom-in" />
-                            <div class="text-[9px] text-[#107E3E] font-bold">Aktual</div>
-                          </div>
-                        ` : ''}
-                      </div>
-                    ` : ''}
+                    ${(() => {
+                      const actPhotos = normalizePhotoEntries(c.actualPhotos, c.actualPhoto, t.picName || 'MO', '');
+                      if (!c.photoUrl && !actPhotos.length) return '';
+                      return `
+                        <div class="flex items-center gap-2 pl-5 overflow-x-auto pb-0.5">
+                          ${c.photoUrl ? `
+                            <div class="text-center shrink-0">
+                              <img src="${escapeAttr(c.photoUrl)}" onclick="viewPhotoLightbox(this.src, 'Foto Standar: ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border cursor-zoom-in" />
+                              <div class="text-[9px] text-[#6A6D70]">Standar</div>
+                            </div>
+                          ` : ''}
+                          ${actPhotos.map((ap, pi) => `
+                            <div class="text-center shrink-0">
+                              <img src="${escapeAttr(ap.url)}" onclick="viewPhotoLightbox(this.src, 'Foto Aktual #${pi + 1} (${escapeAttr(ap.by)}): ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border border-[#107E3E] cursor-zoom-in" />
+                              <div class="text-[9px] text-[#107E3E] font-bold max-w-[56px] truncate" title="${escapeAttr(ap.by)}">${escapeHtml((ap.by || 'MO').split(' ')[0])}</div>
+                            </div>
+                          `).join('')}
+                        </div>
+                      `;
+                    })()}
                   </div>
                 `).join('')}
               </div>
@@ -1540,16 +1727,34 @@
 
           ${abnRefs.length ? `<details class="bg-[#FEF3E8] border border-[#FAD4B4] rounded-lg px-2 py-1 text-[10.5px]"><summary class="cursor-pointer font-bold text-[#E9730C]">🔎 Inspeksi / Abnormality (${abnRefs.length})</summary><div class="mt-1 space-y-1">${abnRefs.map(a => `<div><strong>${escapeHtml(a.id)}</strong>: ${escapeHtml(a.deskripsi)}</div>`).join('')}</div></details>` : ''}
           ${(t.partsOrdered || []).length ? `<div class="text-[10.5px] bg-[#EBF4FD] text-brand px-2 py-1 rounded">📦 Order Part: ${t.partsOrdered.map(p => `${escapeHtml(p.partName)} (x${p.qty})`).join(', ')}</div>` : ''}
-          ${t.reportNote ? `<div class="text-[10.5px] bg-[#EAF8F0] text-[#107E3E] px-2 py-1 rounded">✓ Laporan: ${escapeHtml(t.reportNote)}</div>` : ''}
+          ${(() => {
+            const wPhotos = normalizePhotoEntries(t.workPhotos, t.fotoAfter, t.completedBy || t.picName || 'MO', '');
+            if (!wPhotos.length) return '';
+            return `
+              <div class="bg-[#F8FAFC] border rounded-lg p-2 space-y-1">
+                <div class="text-[10px] font-bold text-[#354A5F]">📷 Foto Dokumentasi Tim (${wPhotos.length})</div>
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  ${wPhotos.map((wp, wi) => `
+                    <div class="text-center shrink-0">
+                      <img src="${escapeAttr(wp.url)}" onclick="viewPhotoLightbox(this.src, '${escapeAttr(t.id)} Foto #${wi + 1} (${escapeAttr(wp.by)})')" class="w-12 h-11 object-cover rounded border border-[#107E3E] cursor-zoom-in" />
+                      <div class="text-[9px] text-[#556B82] max-w-[48px] truncate" title="${escapeAttr(wp.by)}">${escapeHtml((wp.by || 'MO').split(' ')[0])}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })()}
+          ${t.reportNote ? `<div class="text-[10.5px] bg-[#EAF8F0] text-[#107E3E] px-2 py-1 rounded">✓ Laporan${t.completedBy ? ' (' + escapeHtml(t.completedBy) + ')' : ''}: ${escapeHtml(t.reportNote)}</div>` : ''}
         </div>
 
         <div class="px-3 py-2 bg-[#F8FAFC] border-t flex flex-wrap gap-1.5">
           ${mode === 'ADMIN' ? `
-            ${canReview && ['Open', 'Waiting Review', 'Approved', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpOpenAssignModal('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg btn-brand text-[11px] font-bold">Assign ke MO</button>` : ''}
+            ${canReview && ['Open', 'Waiting Review', 'Approved', 'Pending', 'Assigned', 'On Progress'].includes(t.status) ? `<button type="button" onclick="mpOpenAssignModal('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg btn-brand text-[11px] font-bold">${getTicketAssignedPics(t).length ? 'Edit Tim MO (' + getTicketAssignedPics(t).length + ')' : 'Assign ke MO'}</button>` : ''}
             ${canReview && t.status === 'Completed' ? `<button type="button" onclick="mpVerifyAndClose('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Verifikasi &amp; Close${isAm ? ' (Recurring)' : ''}</button>` : ''}
           ` : `
             ${canExec && ['Assigned', 'Pending'].includes(t.status) ? `<button type="button" onclick="mpChangeStatus('${t.type}', '${escapeAttr(t.id)}', 'On Progress')" class="flex-1 py-1.5 rounded-lg bg-[#5D36FF] text-white text-[11px] font-bold">Mulai Kerjakan</button>` : ''}
             ${canExec && t.status === 'On Progress' ? `<button type="button" onclick="mpOpenCompleteModal('${t.type}', '${escapeAttr(t.id)}')" class="flex-1 py-1.5 rounded-lg bg-[#107E3E] text-white text-[11px] font-bold">Lapor Selesai</button>` : ''}
+            ${canExec && ['Assigned', 'On Progress', 'Pending'].includes(t.status) ? `<label class="px-2.5 py-1.5 rounded-lg bg-[#EAF8F0] border border-[#BAE8CD] text-[#107E3E] text-[11px] font-bold cursor-pointer">📷 +Foto<input type="file" accept="image/*" capture="environment" onchange="mpUploadTicketWorkPhoto('${t.type}', '${escapeAttr(t.id)}', event)" class="hidden" /></label>` : ''}
             ${canOrder && t.status !== 'Closed' ? `<button type="button" onclick="mpOpenOrderPartModal('${t.type}', '${escapeAttr(t.id)}')" class="px-2.5 py-1.5 rounded-lg border border-[#0A6ED1] text-brand text-[11px] font-bold">ORDER</button>` : ''}
           `}
         </div>
@@ -1671,10 +1876,13 @@
 
     const picStats = {};
     [...jos, ...ams].forEach(t => {
-      const pic = t.picName || 'Belum Ditugaskan';
-      if (!picStats[pic]) picStats[pic] = { total: 0, done: 0 };
-      picStats[pic].total++;
-      if (['Completed', 'Verified', 'Closed'].includes(t.status)) picStats[pic].done++;
+      const pics = getTicketAssignedPics(t);
+      const listPics = pics.length ? pics : ['Belum Ditugaskan'];
+      listPics.forEach(pic => {
+        if (!picStats[pic]) picStats[pic] = { total: 0, done: 0 };
+        picStats[pic].total++;
+        if (['Completed', 'Verified', 'Closed'].includes(t.status)) picStats[pic].done++;
+      });
     });
     const picRank = Object.entries(picStats).sort((a, b) => b[1].done - a[1].done).slice(0, 6);
     const partsUsed = [];
@@ -1712,7 +1920,7 @@
       if (MP.ui.histStatus !== 'ALL' && r.status !== MP.ui.histStatus) return false;
       if (MP.ui.histMonth && !String(r.createdAt || '').startsWith(MP.ui.histMonth)) return false;
       const q = (MP.ui.histSearch || '').toLowerCase().trim();
-      return !q || `${r.id} ${r.machineName} ${r.area} ${r.picName} ${r.reporterName} ${r.description || ''} ${r.reportNote || ''}`.toLowerCase().includes(q);
+      return !q || `${r.id} ${r.machineName} ${r.area} ${formatTicketPicsLabel(r)} ${r.reporterName} ${r.description || ''} ${r.reportNote || ''}`.toLowerCase().includes(q);
     });
     return `
       <div class="sap-card rounded-xl p-3.5 space-y-3 text-xs">
@@ -1736,7 +1944,7 @@
                 <tr class="hover:bg-[#F8FAFC]">
                   <td class="p-2.5 whitespace-nowrap"><div class="font-mono font-bold text-brand">${escapeHtml(r.id)}</div><div class="text-[10px] text-[#6A6D70]">${r.type} • ${fmtDate(r.createdAt)}</div></td>
                   <td class="p-2.5"><div class="font-bold">${escapeHtml(r.machineName)}</div><div class="text-[10px] text-[#6A6D70]">${escapeHtml(r.area)}</div></td>
-                  <td class="p-2.5"><div>PIC: <strong>${escapeHtml(r.picName || '-')}</strong></div><div class="text-[10px] text-[#6A6D70]">Verif: ${escapeHtml(r.verifiedBy || '-')}</div></td>
+                  <td class="p-2.5"><div>PIC: <strong>${escapeHtml(formatTicketPicsLabel(r))}</strong></div><div class="text-[10px] text-[#6A6D70]">Verif: ${escapeHtml(r.verifiedBy || '-')}</div></td>
                   <td class="p-2.5 tabular-nums">${(r.startedAt && r.completedAt) ? (diffMinutes(r.startedAt, r.completedAt) + ' mnt') : '-'}</td>
                   <td class="p-2.5">${(r.partsOrdered || []).length ? (r.partsOrdered.length + ' item') : '-'}</td>
                   <td class="p-2.5">${mpStatusBadge(r.status)}</td>
@@ -1786,7 +1994,7 @@
                   </div>
                   <div class="text-xs text-slate-200 line-clamp-2">${escapeHtml(t.description || t.basicCondition || '-')}</div>
                   <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300">
-                    <span>PIC: <strong class="text-blue-300">${escapeHtml(t.picName || 'Tim MO Project')}</strong></span>
+                    <span>PIC: <strong class="text-blue-300">${escapeHtml(getTicketAssignedPics(t).join(', ') || 'Tim MO Project')}</strong></span>
                     <span>Target: <strong>${t.estMinutes || 90} mnt</strong></span>
                   </div>
                 </div>
