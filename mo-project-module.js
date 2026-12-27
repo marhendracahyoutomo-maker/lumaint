@@ -368,10 +368,18 @@
   };
 
   function getMoProjectUsers() {
-    return (state.users || []).filter(u => {
-      const r = String(u.role || '').toUpperCase();
-      return r === 'MO' || r === 'STAFF' || r === 'ADMIN';
-    });
+    return (state.users || [])
+      .filter(u => {
+        const rawRole = String(u.role || '').toUpperCase().trim();
+        const normRole = typeof getNormalizedRole === 'function' ? getNormalizedRole(u) : rawRole;
+        return rawRole === 'MO' || normRole === 'MO';
+      })
+      .sort((a, b) => {
+        const aNs = String(a.grup || '').toUpperCase().trim() === 'NS' ? 0 : 1;
+        const bNs = String(b.grup || '').toUpperCase().trim() === 'NS' ? 0 : 1;
+        if (aNs !== bNs) return aNs - bNs;
+        return String(a.idUser || '').localeCompare(String(b.idUser || ''));
+      });
   }
 
   function addAuditLog(ticket, actionText) {
