@@ -3329,7 +3329,7 @@ window.SP = {
               ${renderAdminMasterListInnerHtml()}
             </div>
           </div>
-        ` : `
+        ` : tab === 'supervisors' ? `
           <div class="p-3 space-y-2.5 text-xs min-w-0">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0 leading-tight">
@@ -3360,7 +3360,7 @@ window.SP = {
               }).join('')}
             </div>
           </div>
-        ` : tab === 'copy' ? `
+        ` : `
           <form onsubmit="spSaveCopyConfig(event)" class="p-3 space-y-2.5 text-xs min-w-0">
             <div class="bg-[#E8F7FA] border border-[#BAE6FD] rounded-lg px-3 py-2 text-[10.5px] text-[#005577]">
               Admin dapat mengganti judul modul, subjudul, dan kalimat sapaan AI secara fleksibel tanpa menyentuh kode lama. Gunakan <code>{count}</code> untuk jumlah MID aktif.
