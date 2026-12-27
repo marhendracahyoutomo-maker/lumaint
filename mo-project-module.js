@@ -1364,6 +1364,25 @@
     `;
   }
 
+  // Anti-404 Hook: tangani langsung semua rute mp_* agar tidak diblokir oleh menu-seo-404.js
+  const _origNavMp = navigateTo;
+  navigateTo = function (view, extra = null) {
+    const v = String(view || '').trim();
+    if (v.startsWith('mp_')) {
+      if (!state.currentUser) { state.currentView = 'login'; renderAll(); return; }
+      if (MP_SUBMENUS_META.some(m => m.id === v) && !canMpMenu(v)) {
+        return showToast('Akses sub-menu MO Project ini tidak diaktifkan untuk role Anda.', 'error');
+      }
+      if (typeof reconcileShiftHandovers === 'function') reconcileShiftHandovers(true);
+      state.currentView = v;
+      document.getElementById('notifPanel')?.classList.add('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderAll();
+      return;
+    }
+    return _origNavMp(view, extra);
+  };
+
   const _origOpenMainMp = openMainModule;
   openMainModule = function (modId, label) {
     if (modId === 'mo_project') {
