@@ -1037,7 +1037,45 @@
     return [...dups];
   }
 
-  window.SP = {
+    // === FLEXIBLE ADMIN COPY / GREETING CONFIG (SP_COPY) ===
+  const SP_COPY_KEY = 'lumaint_sp_copy_v1';
+  const DEFAULT_SP_COPY = {
+    brandTitle: 'Sparepart STD PT Jepang',
+    brandSubtitle: 'AI Sparepart, Katalog Standar MID & Permintaan Part',
+    menuSpAi: 'AI Sparepart',
+    menuSpCatalog: 'Pencarian & Permintaan',
+    menuSpHistory: 'History Permintaan',
+    menuSpAdmin: 'Master & Konfigurasi',
+    descSpAi: 'Asisten pencarian MID & sparepart standar perusahaan',
+    descSpCatalog: 'Cari MID, pilih part & ajukan Permintaan Sparepart',
+    descSpHistory: 'Riwayat permintaan & status notifikasi WA Atasan',
+    descSpAdmin: 'GSheet, Master MID, Mapping Atasan & Webhook WA',
+    adminTabGsheet: '1. GSheet & WA',
+    adminTabMaster: '2. Master ({masterCount})',
+    adminTabSupervisors: '3. Mapping Atasan',
+    adminTabCopy: '4. Tulisan & Sapaan',
+    aiHeaderTitle: 'AI Sparepart STD PT Jepang',
+    aiHeaderSubtitle: 'Database resmi ({count} MID) • ID / EN',
+    aiGreeting: 'Halo! Saya AI Sparepart STD PT Jepang. Tanyakan kode MID, nama sparepart, atau daftar sparepart standar mesin (dalam Bahasa Indonesia atau Inggris).',
+    aiNotFoundText: 'Sparepart tidak ditemukan dalam database Sparepart STD PT Jepang.',
+    catalogTitle: 'Pencarian & Permintaan Sparepart',
+    catalogSubtitle: 'Sparepart STD PT Jepang',
+    historyTitle: 'History Permintaan Sparepart',
+    historySubtitle: 'Riwayat & Status Notifikasi WhatsApp',
+    adminTitle: 'Master & Konfigurasi Sparepart',
+    adminSubtitle: 'Admin Sparepart STD PT Jepang'
+  };
+  const INITIAL_SP_COPY = { ...DEFAULT_SP_COPY, ...(safeGet(SP_COPY_KEY, {}) || {}) };
+  function spCopyText(key, vars = {}) {
+    const copyObj = (window.SP && window.SP.copy) || INITIAL_SP_COPY;
+    let tpl = (copyObj && copyObj[key]) || DEFAULT_SP_COPY[key] || '';
+    Object.keys(vars).forEach(k => {
+      tpl = tpl.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+    });
+    return tpl;
+  }
+
+window.SP = {
     master: (() => {
       const saved = safeGet(SP_KEYS.MASTER, null);
       if (!Array.isArray(saved) || (saved.length <= 8 && !safeGet('lumaint_sp_master_v107_seeded', false))) {
@@ -1080,47 +1118,8 @@
     }
   };
   SP.config.duplicateMids = detectDuplicateMids(SP.master);
+  SP.copy = { ...INITIAL_SP_COPY };
 
-  // === FLEXIBLE ADMIN COPY / GREETING CONFIG (SP_COPY) ===
-  const SP_COPY_KEY = 'lumaint_sp_copy_v1';
-  const DEFAULT_SP_COPY = {
-    brandTitle: 'Sparepart STD PT Jepang',
-    brandSubtitle: 'AI Sparepart, Katalog Standar MID & Permintaan Part',
-    menuSpAi: 'AI Sparepart',
-    menuSpCatalog: 'Pencarian & Permintaan',
-    menuSpHistory: 'History Permintaan',
-    menuSpAdmin: 'Master & Konfigurasi',
-    descSpAi: 'Asisten pencarian MID & sparepart standar perusahaan',
-    descSpCatalog: 'Cari MID, pilih part & ajukan Permintaan Sparepart',
-    descSpHistory: 'Riwayat permintaan & status notifikasi WA Atasan',
-    descSpAdmin: 'GSheet, Master MID, Mapping Atasan & Webhook WA',
-    adminTabGsheet: '1. GSheet & WA',
-    adminTabMaster: '2. Master ({masterCount})',
-    adminTabSupervisors: '3. Mapping Atasan',
-    adminTabCopy: '4. Tulisan & Sapaan',
-    aiHeaderTitle: 'AI Sparepart STD PT Jepang',
-    aiHeaderSubtitle: 'Database resmi ({count} MID) • ID / EN',
-    aiGreeting: 'Halo! Saya AI Sparepart STD PT Jepang. Tanyakan kode MID, nama sparepart, atau daftar sparepart standar mesin (dalam Bahasa Indonesia atau Inggris).',
-    aiNotFoundText: 'Sparepart tidak ditemukan dalam database Sparepart STD PT Jepang.',
-    catalogTitle: 'Pencarian & Permintaan Sparepart',
-    catalogSubtitle: 'Sparepart STD PT Jepang',
-    historyTitle: 'History Permintaan Sparepart',
-    historySubtitle: 'Riwayat & Status Notifikasi WhatsApp',
-    adminTitle: 'Master & Konfigurasi Sparepart',
-    adminSubtitle: 'Admin Sparepart STD PT Jepang'
-  };
-
-  SP.copy = { ...DEFAULT_SP_COPY, ...(safeGet(SP_COPY_KEY, {}) || {}) };
-
-  function spCopyText(key, vars = {}) {
-    let tpl = (SP.copy && SP.copy[key]) || DEFAULT_SP_COPY[key] || '';
-    Object.keys(vars).forEach(k => {
-      tpl = tpl.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
-    });
-    return tpl;
-  }
-
-  // Seed initial greeting if still default
   if (Array.isArray(SP.chat) && SP.chat.length === 1 && SP.chat[0].role === 'ai' && !safeGet('lumaint_sp_copy_seeded', false)) {
     SP.chat[0].text = spCopyText('aiGreeting');
   }
@@ -1177,8 +1176,7 @@
     showToast('Tulisan & kalimat sapaan direset ke default.', 'info');
   };
 
-
-  // =========================================================================
+    // =========================================================================
   // 1. INTEGRASI RBAC & SINKRONISASI SUPABASE (ANTI-OVERWRITE PERMS LAMA)
   // =========================================================================
   function ensureSpPerms() {
@@ -3362,7 +3360,8 @@
               }).join('')}
             </div>
           </div>
-        ` : `
+          </div>
+        ` : tab === 'copy' ? `
           <form onsubmit="spSaveCopyConfig(event)" class="p-3 space-y-2.5 text-xs min-w-0">
             <div class="bg-[#E8F7FA] border border-[#BAE6FD] rounded-lg px-3 py-2 text-[10.5px] text-[#005577]">
               Admin dapat mengganti judul modul, subjudul, dan kalimat sapaan AI secara fleksibel tanpa menyentuh kode lama. Gunakan <code>{count}</code> untuk jumlah MID aktif.
