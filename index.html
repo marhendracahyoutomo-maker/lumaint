@@ -2492,5 +2492,329 @@
   <script src="am-rbac.js?v=261225h"></script>
   <!-- Konektor PLC Allen-Bradley / HMI Weintek (Anti-404) -->
   <script src="ewo-plc-ab.js?v=261226b"></script>
+<!-- LUMAINT PART DETAIL LIGHTBOX (NON-INTRUSIVE) -->
+<style id="lumaintPartLightboxCss">
+  #lumaintPartLightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(9, 15, 29, 0.92);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  #lumaintPartLightbox.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #lumaintPartLightbox .lpl-card {
+    width: 100%;
+    max-width: 680px;
+    max-height: 94vh;
+    background: #ffffff;
+    color: #22262A;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    transform: scale(0.95);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #lumaintPartLightbox.is-open .lpl-card {
+    transform: scale(1);
+  }
+  #lumaintPartLightbox .lpl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: linear-gradient(135deg, var(--sap-shell, #354A5F) 0%, var(--sap-shell-deep, #243444) 100%);
+    color: #ffffff;
+  }
+  #lumaintPartLightbox .lpl-mid {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    background: rgba(255, 255, 255, 0.16);
+    padding: 4px 10px;
+    border-radius: 8px;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+  }
+  #lumaintPartLightbox .lpl-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  #lumaintPartLightbox .lpl-img-wrap {
+    position: relative;
+    background: #0b1325;
+    width: 100%;
+    height: 54vh;
+    min-height: 220px;
+    max-height: 460px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  #lumaintPartLightbox .lpl-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    touch-action: pinch-zoom;
+  }
+  #lumaintPartLightbox .lpl-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+  }
+  #lumaintPartLightbox .lpl-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.35;
+    margin-bottom: 10px;
+  }
+  #lumaintPartLightbox .lpl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #lumaintPartLightbox .lpl-box {
+    background: #f3f5f7;
+    border: 1px solid #dde2e7;
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  #lumaintPartLightbox .lpl-box span {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  #lumaintPartLightbox .lpl-box strong {
+    display: block;
+    font-size: 12.5px;
+    color: #1e293b;
+    word-break: break-word;
+    margin-top: 2px;
+  }
+  #lumaintPartLightbox .lpl-hint {
+    margin-top: 10px;
+    font-size: 11px;
+    color: #64748b;
+    text-align: center;
+  }
+</style>
+<div id="lumaintPartLightbox" aria-hidden="true">
+  <div class="lpl-card" role="dialog" aria-modal="true">
+    <div class="lpl-head">
+      <span id="lplMidBadge" class="lpl-mid">MID: -</span>
+      <button type="button" id="lplCloseBtn" class="lpl-close" aria-label="Tutup">✕</button>
+    </div>
+    <div class="lpl-img-wrap">
+      <img id="lplImage" src="" alt="Detail Sparepart" />
+    </div>
+    <div class="lpl-body">
+      <div id="lplTitle" class="lpl-title">Nama Sparepart</div>
+      <div class="lpl-grid">
+        <div class="lpl-box"><span>Kode MID</span><strong id="lplMidText">-</strong></div>
+        <div class="lpl-box"><span>Mesin Terkait</span><strong id="lplMachineText">-</strong></div>
+        <div class="lpl-box"><span>Status Master</span><strong id="lplStatusText">-</strong></div>
+        <div class="lpl-box"><span>Qty / Info Tambahan</span><strong id="lplExtraText">-</strong></div>
+      </div>
+      <div class="lpl-box" style="margin-top:8px;">
+        <span>Deskripsi / Spesifikasi</span>
+        <strong id="lplDescText">-</strong>
+      </div>
+      <div class="lpl-hint">Tekan tombol <strong>Back</strong> di HP, tap luar kartu, atau klik ✕ untuk mengecilkan kembali.</div>
+    </div>
+  </div>
+</div>
+<script id="lumaintPartLightboxScript">
+(function () {
+  const overlay = document.getElementById('lumaintPartLightbox');
+  const closeBtn = document.getElementById('lplCloseBtn');
+  const imgEl = document.getElementById('lplImage');
+  const midBadge = document.getElementById('lplMidBadge');
+  const midText = document.getElementById('lplMidText');
+  const titleEl = document.getElementById('lplTitle');
+  const machineEl = document.getElementById('lplMachineText');
+  const statusEl = document.getElementById('lplStatusText');
+  const extraEl = document.getElementById('lplExtraText');
+  const descEl = document.getElementById('lplDescText');
+
+  let isOpen = false;
+  let closingFromPopstate = false;
+
+  function makeFallbackSvg(mid, name) {
+    const m = String(mid || 'MID').replace(/[<>&"]/g, '').slice(0, 18);
+    const n = String(name || 'Detail Part').replace(/[<>&"]/g, '').slice(0, 32);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="100%" height="100%" fill="#0f172a"/><text x="50%" y="44%" fill="#93c5fd" font-family="monospace" font-size="28" font-weight="bold" text-anchor="middle">MID: ${m}</text><text x="50%" y="58%" fill="#ffffff" font-family="sans-serif" font-size="20" text-anchor="middle">${n}</text></svg>`;
+    return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+  }
+
+  function findMasterByMid(mid) {
+    if (!mid || !window.SP || !Array.isArray(window.SP.master)) return null;
+    const target = String(mid).trim().toLowerCase();
+    return window.SP.master.find(p => String(p.mid || '').trim().toLowerCase() === target) || null;
+  }
+
+  function parseCaptionFallback(caption) {
+    const txt = String(caption || '');
+    const mMatch = txt.match(/MID\s*([A-Za-z0-9_-]+)/i);
+    const mid = mMatch ? mMatch[1] : '';
+    let name = txt;
+    const dashIdx = txt.indexOf('—');
+    if (dashIdx >= 0) name = txt.slice(dashIdx + 1).trim();
+    return { mid, name };
+  }
+
+  function hideLightboxUi() {
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    isOpen = false;
+  }
+
+  window.openPartLightbox = function (payload) {
+    let info = typeof payload === 'string' ? { photoUrl: payload } : (payload || {});
+    const parsed = parseCaptionFallback(info.caption || '');
+    const mid = String(info.mid || parsed.mid || '').trim();
+    const master = findMasterByMid(mid);
+
+    const partName = info.partName || (master && master.partName) || parsed.name || 'Detail Sparepart';
+    const description = info.description || (master && master.description) || '-';
+    const machine = info.machine || (master && master.machine) || '-';
+    const status = info.status || (master && master.status) || 'AKTIF';
+    const extra = info.extra || (info.qty ? `Qty: ${info.qty}` : '-');
+    const photoUrl = info.photoUrl || (master && master.photoUrl) || makeFallbackSvg(mid, partName);
+
+    midBadge.textContent = mid ? `MID: ${mid}` : 'DETAIL PART';
+    midText.textContent = mid || '-';
+    titleEl.textContent = partName;
+    machineEl.textContent = machine;
+    statusEl.textContent = status;
+    extraEl.textContent = extra;
+    descEl.textContent = description;
+
+    imgEl.onerror = function () {
+      imgEl.onerror = null;
+      imgEl.src = makeFallbackSvg(mid, partName);
+    };
+    imgEl.src = photoUrl;
+
+    overlay.classList.add('is-open');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+
+    if (!isOpen) {
+      isOpen = true;
+      try {
+        history.pushState({ lumaintPartLightbox: true }, '');
+      } catch (_) {}
+    }
+  };
+
+  window.closePartLightbox = function () {
+    if (!isOpen) return;
+    if (history.state && history.state.lumaintPartLightbox) {
+      closingFromPopstate = true;
+      history.back();
+      setTimeout(() => {
+        if (isOpen && closingFromPopstate) {
+          closingFromPopstate = false;
+          hideLightboxUi();
+        }
+      }, 120);
+    } else {
+      hideLightboxUi();
+    }
+  };
+
+  window.addEventListener('popstate', function () {
+    if (isOpen) {
+      closingFromPopstate = false;
+      hideLightboxUi();
+    }
+  });
+
+  closeBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    window.closePartLightbox();
+  });
+
+  overlay.addEventListener('click', function (e) {
+    if (e.target === overlay) {
+      window.closePartLightbox();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && isOpen) {
+      window.closePartLightbox();
+    }
+  });
+
+  const _origViewPhotoLightbox = window.viewPhotoLightbox;
+  window.viewPhotoLightbox = function (src, caption) {
+    const parsed = parseCaptionFallback(caption || '');
+    const master = findMasterByMid(parsed.mid);
+    if (parsed.mid || master) {
+      window.openPartLightbox({
+        mid: parsed.mid || (master && master.mid) || '',
+        partName: (master && master.partName) || parsed.name || caption || 'Detail Part',
+        description: (master && master.description) || '-',
+        machine: (master && master.machine) || '-',
+        status: (master && master.status) || 'AKTIF',
+        photoUrl: src,
+        caption
+      });
+      return;
+    }
+    if (typeof _origViewPhotoLightbox === 'function') {
+      _origViewPhotoLightbox(src, caption);
+    }
+  };
+
+  document.addEventListener('click', function (e) {
+    if (!window.state || !String(window.state.currentView || '').startsWith('sp_')) return;
+    if (e.target.closest('button, input, select, textarea, a, #lumaintPartLightbox, #actionModal')) return;
+
+    const card = e.target.closest('#spCatalogListContainer .sap-card, #spCatalogListContainer tr, #spChatScrollBox .sap-card');
+    if (!card) return;
+
+    const img = card.querySelector('img');
+    const midBadgeEl = card.querySelector('.font-mono');
+    const mid = midBadgeEl ? midBadgeEl.textContent.replace(/^MID\s*/i, '').trim() : '';
+    const master = findMasterByMid(mid);
+
+    window.openPartLightbox({
+      mid,
+      partName: master ? master.partName : (card.querySelector('.font-bold')?.textContent || 'Detail Part'),
+      description: master ? master.description : '-',
+      machine: master ? master.machine : '-',
+      status: master ? master.status : 'AKTIF',
+      photoUrl: img ? img.src : (master ? master.photoUrl : '')
+    });
+  }, true);
+})();
+</script>
+
 </body>
 </html>
