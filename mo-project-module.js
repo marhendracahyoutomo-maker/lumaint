@@ -146,6 +146,9 @@
     config: {
       teamDailyCapacity: 3,
       autoGenerateOnLoad: true,
+      amMasterCsvUrl: '',
+      amGasUrl: '',
+      amLastSync: '',
       ...(safeGet(MP_KEYS.CONFIG, {}) || {})
     },
     ui: {
@@ -165,6 +168,45 @@
       histMonth: ''
     }
   };
+
+  function normalizeAmChecklistItem(it) {
+    if (typeof it === 'string') {
+      return { label: it.trim(), std: '', photoUrl: '' };
+    }
+    if (!it || typeof it !== 'object') {
+      return { label: '', std: '', photoUrl: '' };
+    }
+    return {
+      label: String(it.label ?? it.item ?? '').trim(),
+      std: String(it.std ?? it.standard ?? '').trim(),
+      photoUrl: String(it.photoUrl ?? it.photo ?? '').trim()
+    };
+  }
+
+  function normalizeAmMaster(m) {
+    const cl = Array.isArray(m.checklist)
+      ? m.checklist.map(normalizeAmChecklistItem).filter(x => x.label)
+      : [];
+    return { ...m, checklist: cl };
+  }
+
+  function normalizeAmTicket(t) {
+    if (!t || typeof t !== 'object') return t;
+    const items = Array.isArray(t.checklistItems)
+      ? t.checklistItems.map(c => ({
+          label: String(c.label || '').trim(),
+          std: String(c.std || '').trim(),
+          photoUrl: String(c.photoUrl || '').trim(),
+          done: !!c.done,
+          note: String(c.note || ''),
+          actualPhoto: String(c.actualPhoto || '')
+        }))
+      : [];
+    return { ...t, checklistItems: items };
+  }
+
+  MP.amMasters = (MP.amMasters || []).map(normalizeAmMaster);
+  MP.amTickets = (MP.amTickets || []).map(normalizeAmTicket);
 
   function mpSaveLocal() {
     safeSet(MP_KEYS.JO, MP.joTickets);
@@ -196,8 +238,8 @@
       if (error || !data) return;
       data.forEach(row => {
         if (row.key === 'mp_jo_tickets' && Array.isArray(row.data)) MP.joTickets = row.data;
-        else if (row.key === 'mp_am_masters' && Array.isArray(row.data) && row.data.length) MP.amMasters = row.data;
-        else if (row.key === 'mp_am_tickets' && Array.isArray(row.data)) MP.amTickets = row.data;
+        else if (row.key === 'mp_am_masters' && Array.isArray(row.data) && row.data.length) MP.amMasters = row.data.map(normalizeAmMaster);
+        else if (row.key === 'mp_am_tickets' && Array.isArray(row.data)) MP.amTickets = row.data.map(normalizeAmTicket);
         else if (row.key === 'mp_config' && row.data && typeof row.data === 'object') MP.config = { ...MP.config, ...row.data };
       });
       mpSaveLocal();
@@ -213,8 +255,8 @@
     const _origApplyMp = applyConfigEntry;
     applyConfigEntry = function (key, val) {
       if (key === 'mp_jo_tickets' && Array.isArray(val)) { MP.joTickets = val; mpSaveLocal(); return; }
-      if (key === 'mp_am_masters' && Array.isArray(val)) { MP.amMasters = val; mpSaveLocal(); return; }
-      if (key === 'mp_am_tickets' && Array.isArray(val)) { MP.amTickets = val; mpSaveLocal(); return; }
+      if (key === 'mp_am_masters' && Array.isArray(val)) { MP.amMasters = val.map(normalizeAmMaster); mpSaveLocal(); return; }
+      if (key === 'mp_am_tickets' && Array.isArray(val)) { MP.amTickets = val.map(normalizeAmTicket); mpSaveLocal(); return; }
       if (key === 'mp_config' && val && typeof val === 'object') { MP.config = { ...MP.config, ...val }; mpSaveLocal(); return; }
       _origApplyMp(key, val);
       if (key === 'perms') ensureMpPerms();
@@ -403,7 +445,10 @@
         inspectStandard: m.inspectStandard || '-',
         componentCheck: m.componentCheck || '-',
         partsList: m.partsList || '-',
-        checklistItems: (m.checklist || []).map(lbl => ({ label: lbl, done: false, note: '' })),
+        checklistItems: (m.checklist || []).map(rawIt => {
+          const it = normalizeAmChecklistItem(rawIt);
+          return { label: it.label, std: it.std, photoUrl: it.photoUrl, done: false, note: '', actualPhoto: '' };
+        }),
         status: 'Open',
         picName: '',
         teamMembers: [],
@@ -774,25 +819,130 @@
     await mpSyncToCloud('mp_am_tickets', MP.amTickets);
   };
 
+  window.mpUploadAmCheckPhoto = async function (ticketId, idx, event) {
+    const f = event?.target?.files?.[0];
+    if (!f) return;
+    const t = MP.amTickets.find(x => x.id === ticketId);
+    if (!t || !t.checklistItems || !t.checklistItems[idx]) return;
+    try {
+      const dataUrl = await compressImage(f);
+      t.checklistItems[idx].actualPhoto = dataUrl;
+      t.checklistItems[idx].done = true;
+      await mpSyncToCloud('mp_am_tickets', MP.amTickets);
+      renderCurrentView();
+      showToast('Foto bukti checklist berhasil disimpan!');
+    } catch (err) {
+      showToast('Gagal memproses foto: ' + (err.message || err), 'error');
+    } finally {
+      if (event.target) event.target.value = '';
+    }
+  };
+
+  window.mpUpdateAmCheckNote = async function (ticketId, idx, val) {
+    const t = MP.amTickets.find(x => x.id === ticketId);
+    if (!t || !t.checklistItems || !t.checklistItems[idx]) return;
+    t.checklistItems[idx].note = String(val || '').trim();
+    await mpSyncToCloud('mp_am_tickets', MP.amTickets);
+  };
+
   // =========================================================================
-  // 6. CRUD MASTER AM & EXPORT CSV
+  // 6. CRUD MASTER AM (CHECKLIST + FOTO) & SYNC GSHEET / CSV / PUSH UPDATE
   // =========================================================================
+  let mpEditingChecklist = [];
+
+  function renderMpChecklistEditorHtml() {
+    if (!mpEditingChecklist.length) {
+      return `<div class="p-3 text-center text-[11px] text-[#6A6D70] border border-dashed rounded-lg">Belum ada item checklist. Klik <strong>+ Tambah Item Checklist</strong> di bawah.</div>`;
+    }
+    return mpEditingChecklist.map((it, i) => `
+      <div class="border rounded-lg p-2 bg-[#F8FAFC] space-y-1.5">
+        <div class="flex items-start gap-2">
+          <div class="w-12 h-12 rounded-md border bg-white flex items-center justify-center overflow-hidden shrink-0">
+            ${it.photoUrl
+              ? `<img src="${escapeAttr(it.photoUrl)}" onclick="viewPhotoLightbox(this.src, 'Standar Checklist #${i + 1}')" class="w-full h-full object-cover cursor-zoom-in" />`
+              : `<span class="text-[9px] text-[#94A3B8] text-center px-1 leading-tight">No Foto</span>`}
+          </div>
+          <div class="flex-1 min-w-0 space-y-1">
+            <div class="flex items-center gap-1">
+              <span class="text-[10px] font-bold text-brand shrink-0">#${i + 1}</span>
+              <input type="text" value="${escapeAttr(it.label)}" oninput="mpEditClField(${i}, 'label', this.value)" placeholder="Nama item pengecekan *" class="sap-input px-2 py-1 text-[11px] font-semibold flex-1" />
+              <button type="button" onclick="mpRemoveClRow(${i})" title="Hapus item" class="px-1.5 py-1 rounded text-[#BB0000] hover:bg-[#FDECEC] font-bold text-xs shrink-0">✕</button>
+            </div>
+            <input type="text" value="${escapeAttr(it.std)}" oninput="mpEditClField(${i}, 'std', this.value)" placeholder="Standar / kriteria OK (opsional, mis: Bersih & tidak bocor)" class="sap-input px-2 py-1 text-[10.5px] w-full" />
+            <div class="flex items-center gap-1">
+              <input type="url" value="${escapeAttr(it.photoUrl)}" onchange="mpEditClField(${i}, 'photoUrl', this.value, true)" placeholder="URL Foto Standar (GSheet / Link) atau upload ->" class="sap-input px-2 py-1 text-[10px] font-mono flex-1 min-w-0" />
+              <label class="px-2 py-1 rounded bg-[#EBF4FD] border border-[#B3D7FF] text-brand font-bold text-[10px] cursor-pointer shrink-0 whitespace-nowrap">
+                📷 Foto
+                <input type="file" accept="image/*" capture="environment" onchange="mpUploadClMasterPhoto(${i}, event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  window.mpEditClField = function (i, field, val, rerender = false) {
+    if (!mpEditingChecklist[i]) return;
+    mpEditingChecklist[i][field] = String(val || '');
+    if (rerender) {
+      const box = document.getElementById('mpChecklistEditorList');
+      if (box) box.innerHTML = renderMpChecklistEditorHtml();
+    }
+  };
+
+  window.mpAddClRow = function () {
+    mpEditingChecklist.push({ label: '', std: '', photoUrl: '' });
+    const box = document.getElementById('mpChecklistEditorList');
+    if (box) {
+      box.innerHTML = renderMpChecklistEditorHtml();
+      box.scrollTop = box.scrollHeight;
+    }
+  };
+
+  window.mpRemoveClRow = function (i) {
+    mpEditingChecklist.splice(i, 1);
+    const box = document.getElementById('mpChecklistEditorList');
+    if (box) box.innerHTML = renderMpChecklistEditorHtml();
+  };
+
+  window.mpUploadClMasterPhoto = async function (i, event) {
+    const f = event?.target?.files?.[0];
+    if (!f || !mpEditingChecklist[i]) return;
+    try {
+      const dataUrl = await compressImage(f);
+      mpEditingChecklist[i].photoUrl = dataUrl;
+      const box = document.getElementById('mpChecklistEditorList');
+      if (box) box.innerHTML = renderMpChecklistEditorHtml();
+    } catch (err) {
+      showToast('Gagal upload foto checklist.', 'error');
+    } finally {
+      if (event.target) event.target.value = '';
+    }
+  };
+
   window.mpOpenAmMasterModal = function (idx = -1) {
     if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Staff/Admin.', 'error');
-    const m = idx >= 0 ? MP.amMasters[idx] : {
+    const m = idx >= 0 ? normalizeAmMaster(MP.amMasters[idx]) : {
       id: 'AMM-' + String(MP.amMasters.length + 1).padStart(3, '0'),
       code: '', machineName: '', area: 'PRODUKSI', intervalDays: 30,
       nextDueDate: fmtIsoDate(new Date()), estMinutes: 90, priority: 'Medium',
       basicCondition: '', partsList: '',
-      checklist: ['Membersihkan area mesin', 'Memeriksa kebocoran', 'Memeriksa baut & sambungan', 'Memastikan Basic Condition'],
+      checklist: [
+        { label: 'Membersihkan area mesin', std: 'Bebas debu & sisa produk', photoUrl: '' },
+        { label: 'Memeriksa kebocoran', std: 'Tidak ada rembesan oli/angin', photoUrl: '' },
+        { label: 'Memeriksa baut & sambungan', std: 'Semua baut kencang & lengkap', photoUrl: '' }
+      ],
       active: true
     };
+    mpEditingChecklist = (m.checklist || []).map(x => ({ ...normalizeAmChecklistItem(x) }));
+
     document.getElementById('actionModalContent').innerHTML = `
       <div class="px-4 py-3 sap-shell text-white flex justify-between items-center text-xs font-bold">
-        <span>${idx >= 0 ? 'Edit Master AM — ' + escapeHtml(m.machineName) : '+ Tambah Master AM Mesin'}</span>
-        <button type="button" onclick="closeActionModal()" class="px-2">✕</button>
+        <span class="truncate pr-2">${idx >= 0 ? 'Edit Master AM — ' + escapeHtml(m.machineName) : '+ Tambah Master AM Mesin'}</span>
+        <button type="button" onclick="closeActionModal()" class="px-2 shrink-0">✕</button>
       </div>
-      <form onsubmit="mpSaveAmMaster(event, ${idx})" class="p-4 space-y-2.5 text-xs">
+      <form onsubmit="mpSaveAmMaster(event, ${idx})" class="p-4 space-y-2.5 text-xs max-h-[82vh] overflow-y-auto">
         <div class="grid grid-cols-2 gap-2">
           <div><label class="font-bold block mb-1">Nama Mesin *</label><input id="mmName" required value="${escapeAttr(m.machineName)}" class="sap-input px-2.5 py-1.5" /></div>
           <div><label class="font-bold block mb-1">Kode Mesin</label><input id="mmCode" value="${escapeAttr(m.code)}" class="sap-input px-2.5 py-1.5 font-mono" /></div>
@@ -808,9 +958,19 @@
         </div>
         <div><label class="font-bold block mb-1">Standar Basic Condition</label><input id="mmBasic" value="${escapeAttr(m.basicCondition)}" class="sap-input px-2.5 py-1.5" /></div>
         <div><label class="font-bold block mb-1">Daftar Part Standar</label><input id="mmParts" value="${escapeAttr(m.partsList)}" class="sap-input px-2.5 py-1.5" /></div>
-        <div><label class="font-bold block mb-1">Checklist AM (1 baris = 1 item)</label><textarea id="mmChecklist" rows="4" class="sap-input p-2 text-xs">${escapeHtml((m.checklist || []).join('\n'))}</textarea></div>
-        <div class="flex gap-2 pt-1">
-          <button type="submit" class="flex-1 py-2.5 btn-brand rounded-lg font-bold">Simpan Master AM</button>
+
+        <div class="border-t pt-2 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label class="font-bold text-[#354A5F]">Detail List &amp; Foto Standar Checklist AM</label>
+            <button type="button" onclick="mpAddClRow()" class="px-2.5 py-1 rounded bg-[#EAF8F0] border border-[#BAE8CD] text-[#107E3E] font-bold text-[10.5px]">+ Tambah Item</button>
+          </div>
+          <div id="mpChecklistEditorList" class="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+            ${renderMpChecklistEditorHtml()}
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-2 border-t">
+          <button type="submit" class="flex-1 py-2.5 btn-brand rounded-lg font-bold">Simpan Master &amp; Checklist</button>
           ${idx >= 0 ? `<button type="button" onclick="mpDeleteAmMaster(${idx})" class="px-3 py-2.5 border border-[#BB0000] text-[#BB0000] rounded-lg font-bold">Hapus</button>` : ''}
         </div>
       </form>
@@ -820,6 +980,9 @@
 
   window.mpSaveAmMaster = async function (e, idx) {
     e.preventDefault();
+    const cleanChecklist = mpEditingChecklist
+      .map(normalizeAmChecklistItem)
+      .filter(it => it.label);
     const rec = {
       id: idx >= 0 ? MP.amMasters[idx].id : ('AMM-' + String(Date.now()).slice(-4)),
       machineName: document.getElementById('mmName').value.trim(),
@@ -834,15 +997,35 @@
       inspectStandard: 'Sesuai standar inspeksi rutin',
       componentCheck: 'Komponen utama & safety',
       partsList: document.getElementById('mmParts').value.trim(),
-      checklist: document.getElementById('mmChecklist').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean),
+      checklist: cleanChecklist,
       lastCompletedAt: idx >= 0 ? (MP.amMasters[idx].lastCompletedAt || '') : '',
       active: true
     };
     if (idx >= 0) MP.amMasters[idx] = rec; else MP.amMasters.unshift(rec);
+
+    // Sinkronkan juga ke tiket AM yang masih Open/Assigned untuk mesin ini agar checklist & foto barunya langsung tampil
+    (MP.amTickets || []).forEach(t => {
+      if (t.masterId === rec.id && ['Open', 'Assigned'].includes(t.status)) {
+        const oldMap = new Map((t.checklistItems || []).map(c => [c.label, c]));
+        t.checklistItems = rec.checklist.map(it => {
+          const prev = oldMap.get(it.label);
+          return {
+            label: it.label,
+            std: it.std,
+            photoUrl: it.photoUrl,
+            done: prev ? !!prev.done : false,
+            note: prev ? (prev.note || '') : '',
+            actualPhoto: prev ? (prev.actualPhoto || '') : ''
+          };
+        });
+      }
+    });
+
     await mpSyncToCloud('mp_am_masters', MP.amMasters);
+    await mpSyncToCloud('mp_am_tickets', MP.amTickets);
     closeActionModal();
     renderAll();
-    showToast(`Master AM ${rec.machineName} disimpan!`);
+    showToast(`Master AM ${rec.machineName} (${cleanChecklist.length} checklist) disimpan & tersinkron!`);
   };
 
   window.mpDeleteAmMaster = async function (idx) {
@@ -852,6 +1035,238 @@
     closeActionModal();
     renderAll();
     showToast('Master AM dihapus.', 'info');
+  };
+
+  // --- SYNC GSHEET & CSV MASTER + CHECKLIST AM ---
+  function mpParseCsvRow(line) {
+    const out = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (ch === ',' && !inQ) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function mpParseCsvFull(txt) {
+    return String(txt || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim()).map(mpParseCsvRow);
+  }
+
+  function mpNormalizeGSheetCsvUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    const m = u.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (m && !/output=csv|format=csv/i.test(u)) {
+      const gidMatch = u.match(/gid=(\d+)/);
+      const gid = gidMatch ? gidMatch[1] : '0';
+      return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+    }
+    return u;
+  }
+
+  function mpParseRowsToAmMasters(rows) {
+    if (!Array.isArray(rows) || rows.length < 2) throw new Error('File/Sheet kosong atau kurang dari 2 baris.');
+    const hdr = rows[0].map(h => String(h ?? '').toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/^_+|_+$/g, ''));
+    const findCol = (...cands) => hdr.findIndex(h => cands.includes(h));
+
+    const idxMach = findCol('MACHINE_NAME', 'NAMA_MESIN', 'MESIN', 'MACHINE');
+    const idxCode = findCol('MACHINE_CODE', 'KODE_MESIN', 'CODE');
+    const idxArea = findCol('AREA', 'LINE', 'AREA_PRODUKSI');
+    const idxInt = findCol('INTERVAL_DAYS', 'INTERVAL', 'HARI');
+    const idxDue = findCol('NEXT_DUE_DATE', 'JADWAL', 'JADWAL_BERIKUTNYA', 'DUE_DATE');
+    const idxEst = findCol('EST_MINUTES', 'ESTIMASI', 'DURASI');
+    const idxPrio = findCol('PRIORITY', 'PRIORITAS');
+    const idxBasic = findCol('BASIC_CONDITION', 'STANDAR_BASIC');
+    const idxParts = findCol('PARTS_LIST', 'DAFTAR_PART', 'PART');
+    const idxClItem = findCol('CHECKLIST_ITEM', 'CHECKLIST', 'ITEM_CHECKLIST', 'ITEM');
+    const idxClStd = findCol('CHECKLIST_STD', 'STANDAR_CHECKLIST', 'KRITERIA', 'STD');
+    const idxClPhoto = findCol('CHECKLIST_PHOTO_URL', 'PHOTO_URL', 'FOTO_CHECKLIST', 'FOTO', 'IMAGE');
+
+    if (idxMach < 0) throw new Error('Kolom MACHINE_NAME / NAMA_MESIN tidak ditemukan pada baris header!');
+
+    const existingByName = new Map((MP.amMasters || []).map(m => [String(m.machineName).toUpperCase().trim(), m]));
+    const grouped = new Map();
+
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const mName = String(r[idxMach] ?? '').trim();
+      if (!mName || mName.toUpperCase() === 'MACHINE_NAME') continue;
+      const key = mName.toUpperCase();
+
+      if (!grouped.has(key)) {
+        const old = existingByName.get(key);
+        grouped.set(key, {
+          id: old?.id || ('AMM-' + String(grouped.size + 1).padStart(3, '0')),
+          machineName: mName,
+          code: (idxCode >= 0 && String(r[idxCode] || '').trim()) ? String(r[idxCode]).trim() : (old?.code || ('MC-' + String(grouped.size + 1).padStart(3, '0'))),
+          area: (idxArea >= 0 && String(r[idxArea] || '').trim()) ? String(r[idxArea]).trim() : (old?.area || 'PRODUKSI'),
+          intervalDays: (idxInt >= 0 && parseInt(r[idxInt], 10)) ? parseInt(r[idxInt], 10) : (old?.intervalDays || 30),
+          nextDueDate: (idxDue >= 0 && String(r[idxDue] || '').trim()) ? String(r[idxDue]).trim() : (old?.nextDueDate || fmtIsoDate(new Date())),
+          estMinutes: (idxEst >= 0 && parseInt(r[idxEst], 10)) ? parseInt(r[idxEst], 10) : (old?.estMinutes || 90),
+          priority: (idxPrio >= 0 && String(r[idxPrio] || '').trim()) ? String(r[idxPrio]).trim() : (old?.priority || 'Medium'),
+          basicCondition: (idxBasic >= 0 && String(r[idxBasic] || '').trim()) ? String(r[idxBasic]).trim() : (old?.basicCondition || '-'),
+          cleanStandard: old?.cleanStandard || 'Sesuai standar kebersihan mesin',
+          inspectStandard: old?.inspectStandard || 'Sesuai standar inspeksi rutin',
+          componentCheck: old?.componentCheck || 'Komponen utama & safety',
+          partsList: (idxParts >= 0 && String(r[idxParts] || '').trim()) ? String(r[idxParts]).trim() : (old?.partsList || '-'),
+          checklist: [],
+          lastCompletedAt: old?.lastCompletedAt || '',
+          active: true
+        });
+      }
+
+      const itemLabel = idxClItem >= 0 ? String(r[idxClItem] ?? '').trim() : '';
+      if (itemLabel) {
+        grouped.get(key).checklist.push({
+          label: itemLabel,
+          std: idxClStd >= 0 ? String(r[idxClStd] ?? '').trim() : '',
+          photoUrl: idxClPhoto >= 0 ? String(r[idxClPhoto] ?? '').trim() : ''
+        });
+      }
+    }
+
+    const parsed = [...grouped.values()].map(normalizeAmMaster);
+    if (!parsed.length) throw new Error('Tidak ada baris mesin AM valid yang terbaca.');
+    return parsed;
+  }
+
+  window.mpDownloadAmMasterCsvTemplate = function () {
+    const hdr = 'MACHINE_NAME,MACHINE_CODE,AREA,INTERVAL_DAYS,NEXT_DUE_DATE,EST_MINUTES,PRIORITY,BASIC_CONDITION,PARTS_LIST,CHECKLIST_ITEM,CHECKLIST_STD,CHECKLIST_PHOTO_URL';
+    const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [];
+    (MP.amMasters || []).forEach(m => {
+      const items = (m.checklist && m.checklist.length) ? m.checklist.map(normalizeAmChecklistItem) : [{ label: 'Cek kondisi umum mesin', std: 'Normal & bersih', photoUrl: '' }];
+      items.forEach(it => {
+        rows.push([
+          escCsv(m.machineName), escCsv(m.code), escCsv(m.area), m.intervalDays || 30, escCsv(m.nextDueDate || ''),
+          m.estMinutes || 90, escCsv(m.priority || 'Medium'), escCsv(m.basicCondition || ''), escCsv(m.partsList || ''),
+          escCsv(it.label), escCsv(it.std), escCsv(it.photoUrl)
+        ].join(','));
+      });
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([[hdr, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = `TEMPLATE_GSHEET_MASTER_CHECKLIST_AM_${fmtIsoDate(new Date())}.csv`;
+    a.click();
+  };
+
+  window.mpUploadAmMasterCsv = function (event) {
+    if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Admin/Staff.', 'error');
+    const f = event?.target?.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async function (ev) {
+      try {
+        const rows = mpParseCsvFull(String(ev.target?.result || ''));
+        const parsed = mpParseRowsToAmMasters(rows);
+        MP.amMasters = parsed;
+        MP.config.amLastSync = new Date().toISOString();
+        await mpSyncToCloud('mp_am_masters', MP.amMasters);
+        await mpSyncToCloud('mp_config', MP.config);
+        renderAll();
+        const totalCl = parsed.reduce((acc, m) => acc + (m.checklist || []).length, 0);
+        showToast(`Berhasil import ${parsed.length} mesin (${totalCl} item checklist) & sync ke Cloud!`);
+      } catch (err) {
+        showToast('Gagal baca CSV AM: ' + (err.message || err), 'error');
+      } finally {
+        if (event.target) event.target.value = '';
+      }
+    };
+    reader.readAsText(f, 'UTF-8');
+  };
+
+  window.mpSyncAmFromGSheet = async function () {
+    if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Admin/Staff.', 'error');
+    const rawUrl = (document.getElementById('mpAmCsvUrl')?.value || MP.config.amMasterCsvUrl || '').trim();
+    const gasUrl = (document.getElementById('mpAmGasUrl')?.value || MP.config.amGasUrl || '').trim();
+    if (!rawUrl && !gasUrl) return showToast('Isi URL Google Sheets (.csv) atau URL Web App Apps Script (/exec)!', 'error');
+
+    showToast('Menarik Master & Checklist AM dari Google Sheets...', 'info');
+    try {
+      let rows = null;
+      const isDirectGas = /^https:\/\/script\.google\.com\/macros\/s\//i.test(rawUrl);
+      if (isDirectGas) {
+        const sep = rawUrl.includes('?') ? '&' : '?';
+        const r = await fetch(`${rawUrl}${sep}action=am_master_json&_t=${Date.now()}`);
+        const j = await r.json();
+        if (!j || !Array.isArray(j.rows)) throw new Error(j?.error || 'Respons GAS tidak berisi rows.');
+        rows = j.rows;
+      } else if (rawUrl) {
+        const fetchUrl = mpNormalizeGSheetCsvUrl(rawUrl);
+        const r = await fetch(fetchUrl + (fetchUrl.includes('?') ? '&' : '?') + '_t=' + Date.now());
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const txt = await r.text();
+        if (/^\s*<!doctype html>|^\s*<html/i.test(txt)) {
+          throw new Error('Link GSheet dibatasi login domain kantor. Gunakan "Publish to web (.csv)", URL Web App GAS (/exec), atau Upload CSV.');
+        }
+        rows = mpParseCsvFull(txt);
+      } else if (gasUrl) {
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        const r = await fetch(`${gasUrl}${sep}action=am_master_json&_t=${Date.now()}`);
+        const j = await r.json();
+        if (!j || !Array.isArray(j.rows)) throw new Error(j?.error || 'Respons GAS tidak berisi rows.');
+        rows = j.rows;
+      }
+
+      const parsed = mpParseRowsToAmMasters(rows);
+      MP.amMasters = parsed;
+      MP.config.amMasterCsvUrl = rawUrl;
+      MP.config.amGasUrl = gasUrl;
+      MP.config.amLastSync = new Date().toISOString();
+      await mpSyncToCloud('mp_am_masters', MP.amMasters);
+      await mpSyncToCloud('mp_config', MP.config);
+      renderAll();
+      const totalCl = parsed.reduce((acc, m) => acc + (m.checklist || []).length, 0);
+      showToast(`Sync GSheet sukses: ${parsed.length} mesin & ${totalCl} item checklist!`);
+    } catch (err) {
+      showToast('Gagal sync GSheet AM: ' + (err.message || err), 'error');
+    }
+  };
+
+  window.mpSaveAmGSheetConfig = async function (e) {
+    if (e) e.preventDefault();
+    if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Admin/Staff.', 'error');
+    MP.config.amMasterCsvUrl = (document.getElementById('mpAmCsvUrl')?.value || '').trim();
+    MP.config.amGasUrl = (document.getElementById('mpAmGasUrl')?.value || '').trim();
+    await mpSyncToCloud('mp_config', MP.config);
+    renderCurrentView();
+    showToast('Konfigurasi GSheet Master AM disimpan!');
+  };
+
+  window.mpPushAmMasterToGSheet = async function () {
+    if (!canMpAction('mp_act_manage_am') && !isAdminNS()) return showToast('Khusus Admin/Staff.', 'error');
+    const gasUrl = (document.getElementById('mpAmGasUrl')?.value || MP.config.amGasUrl || '').trim();
+    if (!gasUrl || !/^https:\/\/script\.google\.com\/macros\/s\//i.test(gasUrl)) {
+      return showToast('Isi dulu URL Web App Google Apps Script (/exec) untuk Push Update ke GSheet!', 'error');
+    }
+    showToast('Mengirim update Master & Checklist AM dari LUMAINT ke GSheet...', 'info');
+    try {
+      const resp = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'sync_am_masters_push', masters: MP.amMasters })
+      });
+      const json = await resp.json();
+      if (json && json.ok) {
+        MP.config.amLastSync = new Date().toISOString();
+        await mpSyncToCloud('mp_config', MP.config);
+        renderCurrentView();
+        showToast('Update Master & Checklist AM berhasil di-push ke Google Sheets!');
+      } else {
+        throw new Error(json?.error || 'Server GAS mengembalikan gagal.');
+      }
+    } catch (err) {
+      showToast('Gagal push ke GSheet: ' + (err.message || err), 'error');
+    }
   };
 
   window.mpExportHistoryCsv = function () {
@@ -1084,13 +1499,40 @@
 
           ${isAm && totCnt > 0 ? `
             <details class="border rounded-lg p-2 bg-[#FAFBFC]" ${mode === 'MO' && t.status === 'On Progress' ? 'open' : ''}>
-              <summary class="cursor-pointer font-bold text-[11px] text-[#354A5F]">Checklist Standar AM (${doneCnt}/${totCnt})</summary>
-              <div class="mt-2 space-y-1.5">
+              <summary class="cursor-pointer font-bold text-[11px] text-[#354A5F]">Checklist Standar AM + Foto (${doneCnt}/${totCnt})</summary>
+              <div class="mt-2 space-y-2">
                 ${(t.checklistItems || []).map((c, idx) => `
-                  <label class="flex items-start gap-2 text-[11px] cursor-pointer">
-                    <input type="checkbox" ${c.done ? 'checked' : ''} ${t.status === 'Closed' ? 'disabled' : ''} onchange="mpToggleAmChecklist('${escapeAttr(t.id)}', ${idx}, this.checked)" class="mt-0.5 accent-[#107E3E]" />
-                    <span class="${c.done ? 'line-through text-[#6A6D70]' : ''}">${escapeHtml(c.label)}</span>
-                  </label>
+                  <div class="border rounded-md p-2 bg-white space-y-1.5">
+                    <div class="flex items-start gap-2">
+                      <input type="checkbox" ${c.done ? 'checked' : ''} ${t.status === 'Closed' ? 'disabled' : ''} onchange="mpToggleAmChecklist('${escapeAttr(t.id)}', ${idx}, this.checked)" class="mt-0.5 accent-[#107E3E] shrink-0" />
+                      <div class="min-w-0 flex-1 leading-tight">
+                        <div class="text-[11px] font-semibold ${c.done ? 'line-through text-[#6A6D70]' : 'text-[#22262A]'}">${escapeHtml(c.label)}</div>
+                        ${c.std ? `<div class="text-[10px] text-[#556B82] mt-0.5">Std: ${escapeHtml(c.std)}</div>` : ''}
+                      </div>
+                      ${t.status !== 'Closed' && (canExec || canReview) ? `
+                        <label class="px-2 py-1 rounded bg-[#EBF4FD] border border-[#B3D7FF] text-brand font-bold text-[10px] cursor-pointer shrink-0">
+                          📷 ${c.actualPhoto ? 'Ubah' : 'Foto'}
+                          <input type="file" accept="image/*" capture="environment" onchange="mpUploadAmCheckPhoto('${escapeAttr(t.id)}', ${idx}, event)" class="hidden" />
+                        </label>
+                      ` : ''}
+                    </div>
+                    ${(c.photoUrl || c.actualPhoto) ? `
+                      <div class="flex items-center gap-2 pl-5">
+                        ${c.photoUrl ? `
+                          <div class="text-center">
+                            <img src="${escapeAttr(c.photoUrl)}" onclick="viewPhotoLightbox(this.src, 'Foto Standar: ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border cursor-zoom-in" />
+                            <div class="text-[9px] text-[#6A6D70]">Standar</div>
+                          </div>
+                        ` : ''}
+                        ${c.actualPhoto ? `
+                          <div class="text-center">
+                            <img src="${escapeAttr(c.actualPhoto)}" onclick="viewPhotoLightbox(this.src, 'Foto Aktual: ${escapeAttr(c.label)}')" class="w-14 h-12 object-cover rounded border border-[#107E3E] cursor-zoom-in" />
+                            <div class="text-[9px] text-[#107E3E] font-bold">Aktual</div>
+                          </div>
+                        ` : ''}
+                      </div>
+                    ` : ''}
+                  </div>
                 `).join('')}
               </div>
             </details>
@@ -1115,19 +1557,20 @@
     `;
   }
 
-  // 7.5 JADWAL & MASTER AM MESIN
+  // 7.5 JADWAL & MASTER AM MESIN (+ TAB SYNC GSHEET & CSV)
   function viewMpAmMasters() {
     const canManage = canMpAction('mp_act_manage_am') || isAdminNS();
     const tab = MP.ui.amSubTab || 'masters';
     const q = (MP.ui.amMasterSearch || '').toLowerCase().trim();
-    const list = (MP.amMasters || []).map((m, idx) => ({ m, idx })).filter(({ m }) => !q || `${m.machineName} ${m.code} ${m.area}`.toLowerCase().includes(q));
+    const list = (MP.amMasters || []).map((m, idx) => ({ m: normalizeAmMaster(m), idx })).filter(({ m }) => !q || `${m.machineName} ${m.code} ${m.area}`.toLowerCase().includes(q));
 
     return `
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex bg-white border rounded-xl p-1 gap-1">
-            <button type="button" onclick="MP.ui.amSubTab='masters'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'masters' ? 'bg-[#354A5F] text-white' : 'text-[#6A6D70]'}">Master AM Mesin (${MP.amMasters.length})</button>
-            <button type="button" onclick="MP.ui.amSubTab='rotation'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'rotation' ? 'bg-[#5D36FF] text-white' : 'text-[#6A6D70]'}">Rotasi &amp; Auto-Generate</button>
+          <div class="flex bg-white border rounded-xl p-1 gap-1 overflow-x-auto">
+            <button type="button" onclick="MP.ui.amSubTab='masters'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'masters' ? 'bg-[#354A5F] text-white' : 'text-[#6A6D70]'}">Master AM Mesin (${MP.amMasters.length})</button>
+            <button type="button" onclick="MP.ui.amSubTab='rotation'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'rotation' ? 'bg-[#5D36FF] text-white' : 'text-[#6A6D70]'}">Rotasi &amp; Auto-Generate</button>
+            ${canManage ? `<button type="button" onclick="MP.ui.amSubTab='gsheet'; renderCurrentView();" class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${tab === 'gsheet' ? 'bg-[#107E3E] text-white' : 'text-[#107E3E]'}">Sync GSheet &amp; CSV</button>` : ''}
           </div>
           ${canManage ? `
             <div class="flex gap-1.5">
@@ -1146,25 +1589,65 @@
               <button type="button" onclick="mpRunScheduleRotation()" class="px-4 py-2 rounded-lg bg-[#5D36FF] text-white font-bold">Acak &amp; Bagi Jadwal</button>
             </div>
           </div>
+        ` : tab === 'gsheet' ? `
+          <form onsubmit="mpSaveAmGSheetConfig(event)" class="sap-card rounded-xl p-4 space-y-3.5 text-xs">
+            <div class="bg-[#EBF4FD] border border-[#B3D7FF] rounded-lg p-3 space-y-2">
+              <div class="font-bold text-brand text-xs">Tarik Data Master &amp; Detail Checklist (+ Foto) dari Google Sheets / CSV</div>
+              <div class="text-[11px] text-[#354A5F] leading-snug">
+                Format 1 baris = 1 item checklist mesin (kolom: <code>MACHINE_NAME, MACHINE_CODE, AREA, INTERVAL_DAYS, NEXT_DUE_DATE, EST_MINUTES, PRIORITY, BASIC_CONDITION, PARTS_LIST, CHECKLIST_ITEM, CHECKLIST_STD, CHECKLIST_PHOTO_URL</code>). Baris dengan <code>MACHINE_NAME</code> yang sama otomatis digabung menjadi daftar checklist mesin tersebut.
+              </div>
+              <div class="flex flex-wrap gap-2 pt-0.5">
+                <label class="px-3 py-1.5 rounded-lg bg-[#107E3E] hover:bg-[#0D6832] text-white font-bold text-[11px] cursor-pointer shadow-sm inline-flex items-center gap-1">
+                  <span>📂 Upload File CSV (Sync Semua HP)</span>
+                  <input type="file" accept=".csv,.txt" onchange="mpUploadAmMasterCsv(event)" class="hidden" />
+                </label>
+                <button type="button" onclick="mpDownloadAmMasterCsvTemplate()" class="px-3 py-1.5 rounded-lg bg-[#354A5F] text-white font-bold text-[11px]">⬇ Download Template CSV (${MP.amMasters.length} Mesin)</button>
+              </div>
+            </div>
+
+            <div class="space-y-3 bg-[#F8FAFC] border rounded-lg p-3">
+              <div>
+                <label class="font-bold block mb-1 text-[11px]">URL Google Sheets Master &amp; Checklist AM (.csv atau Link Sheet)</label>
+                <div class="flex flex-col sm:flex-row gap-1.5">
+                  <input id="mpAmCsvUrl" type="url" value="${escapeAttr(MP.config.amMasterCsvUrl || '')}" placeholder="https://docs.google.com/spreadsheets/d/..." class="sap-input px-2.5 py-1.5 flex-1 font-mono text-[11px]" />
+                  <button type="button" onclick="mpSyncAmFromGSheet()" class="px-3 py-1.5 rounded-lg bg-[#107E3E] text-white font-bold text-[11px] shrink-0">↻ Tarik dari GSheet</button>
+                </div>
+                ${MP.config.amLastSync ? `<div class="text-[10px] text-[#107E3E] mt-1 font-semibold">Sinkron terakhir: ${fmtDate(MP.config.amLastSync)}</div>` : ''}
+              </div>
+
+              <div class="border-t pt-2.5">
+                <label class="font-bold block mb-1 text-[11px]">URL Web App Google Apps Script (/exec) — Opsional untuk Push Update dari LUMAINT ke GSheet</label>
+                <div class="flex flex-col sm:flex-row gap-1.5">
+                  <input id="mpAmGasUrl" type="url" value="${escapeAttr(MP.config.amGasUrl || '')}" placeholder="https://script.google.com/macros/s/XXXX/exec" class="sap-input px-2.5 py-1.5 flex-1 font-mono text-[11px]" />
+                  <button type="button" onclick="mpPushAmMasterToGSheet()" class="px-3 py-1.5 rounded-lg bg-[#5D36FF] text-white font-bold text-[11px] shrink-0">↑ Push Update ke GSheet</button>
+                </div>
+              </div>
+
+              <button type="submit" class="px-4 py-2 rounded-lg btn-brand font-bold text-xs">Simpan Konfigurasi GSheet</button>
+            </div>
+          </form>
         ` : `
           <div class="sap-card rounded-xl p-3 space-y-2.5 text-xs">
             <input type="search" value="${escapeAttr(MP.ui.amMasterSearch)}" oninput="MP.ui.amMasterSearch=this.value; renderCurrentView();" placeholder="Cari mesin, kode, area..." class="sap-input px-3 py-1.5 text-xs max-w-sm" />
             <div class="overflow-x-auto border rounded-lg">
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-[#F5F6F7] border-b text-[10.5px] uppercase text-[#556B82]">
-                  <tr><th class="p-2">Mesin &amp; Kode</th><th class="p-2">Area</th><th class="p-2">Interval</th><th class="p-2">Jadwal Berikutnya</th><th class="p-2">Checklist</th><th class="p-2 text-right">Aksi</th></tr>
+                  <tr><th class="p-2">Mesin &amp; Kode</th><th class="p-2">Area</th><th class="p-2">Interval</th><th class="p-2">Jadwal Berikutnya</th><th class="p-2">Checklist &amp; Foto</th><th class="p-2 text-right">Aksi</th></tr>
                 </thead>
                 <tbody class="divide-y">
-                  ${list.slice(0, MP.ui.amMasterLimit || 40).map(({ m, idx }) => `
-                    <tr class="hover:bg-[#F8FAFC]">
-                      <td class="p-2"><div class="font-bold">${escapeHtml(m.machineName)}</div><div class="text-[10px] font-mono text-[#6A6D70]">${escapeHtml(m.code)}</div></td>
-                      <td class="p-2">${escapeHtml(m.area)}</td>
-                      <td class="p-2">${m.intervalDays} hari (${m.estMinutes}m)</td>
-                      <td class="p-2 font-bold ${m.nextDueDate < fmtIsoDate(new Date()) ? 'text-[#BB0000]' : 'text-[#107E3E]'}">${escapeHtml(m.nextDueDate)}</td>
-                      <td class="p-2">${(m.checklist || []).length} item</td>
-                      <td class="p-2 text-right">${canManage ? `<button type="button" onclick="mpOpenAmMasterModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Edit</button>` : '-'}</td>
-                    </tr>
-                  `).join('')}
+                  ${list.slice(0, MP.ui.amMasterLimit || 40).map(({ m, idx }) => {
+                    const photoCnt = (m.checklist || []).filter(c => c.photoUrl).length;
+                    return `
+                      <tr class="hover:bg-[#F8FAFC]">
+                        <td class="p-2"><div class="font-bold">${escapeHtml(m.machineName)}</div><div class="text-[10px] font-mono text-[#6A6D70]">${escapeHtml(m.code)}</div></td>
+                        <td class="p-2">${escapeHtml(m.area)}</td>
+                        <td class="p-2">${m.intervalDays} hari (${m.estMinutes}m)</td>
+                        <td class="p-2 font-bold ${m.nextDueDate < fmtIsoDate(new Date()) ? 'text-[#BB0000]' : 'text-[#107E3E]'}">${escapeHtml(m.nextDueDate)}</td>
+                        <td class="p-2"><strong>${(m.checklist || []).length} item</strong> <span class="text-[10px] text-[#6A6D70]">(${photoCnt} foto)</span></td>
+                        <td class="p-2 text-right">${canManage ? `<button type="button" onclick="mpOpenAmMasterModal(${idx})" class="px-2.5 py-1 rounded border border-[#0A6ED1] text-brand font-bold text-[11px]">Edit Detail</button>` : '-'}</td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
