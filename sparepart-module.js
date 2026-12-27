@@ -1070,7 +1070,7 @@
     const copyObj = (window.SP && window.SP.copy) || INITIAL_SP_COPY;
     let tpl = (copyObj && copyObj[key]) || DEFAULT_SP_COPY[key] || '';
     Object.keys(vars).forEach(k => {
-      tpl = tpl.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+      tpl = tpl.split('{' + k + '}').join(String(vars[k]));
     });
     return tpl;
   }
@@ -3359,7 +3359,6 @@ window.SP = {
                 `;
               }).join('')}
             </div>
-          </div>
           </div>
         ` : tab === 'copy' ? `
           <form onsubmit="spSaveCopyConfig(event)" class="p-3 space-y-2.5 text-xs min-w-0">
